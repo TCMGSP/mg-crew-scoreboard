@@ -1,6 +1,6 @@
 # Modern Grounds Crew Scoreboard
 
-24/7 shop-floor TV dashboard for Modern Grounds LLC. The screen rotates between two pages every 25 seconds:
+24/7 shop-floor TV dashboard for Modern Grounds LLC. The screen rotates between two pages every 30 seconds:
 
 1. **Crew Scoreboard** — hours vs budget, jobs on schedule, bonus pace, and callbacks for Martin's, Temo's, and Fernando's crews.
 2. **Sales & Invoicing** — approved sales by salesperson and invoiced totals for the current week and year to date.

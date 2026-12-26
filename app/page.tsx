@@ -12,7 +12,7 @@ import type {
 } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
-const ROTATE_MS = 25 * 1000;
+const ROTATE_MS = 30 * 1000;
 
 type PageId = 1 | 2;
 
