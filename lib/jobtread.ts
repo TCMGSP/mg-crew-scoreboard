@@ -19,6 +19,12 @@ import {
   rangesOverlap,
 } from "./dates";
 import {
+  laborBudgetHours,
+  periodBudgetHours,
+  type BudgetCostItem,
+  type ScheduleTask,
+} from "./budget";
+import {
   buildPeriodMetrics,
   isTaskOnSchedule,
   summarizeTeam,
@@ -30,7 +36,8 @@ function offsetFor(isoDate: string): string {
 }
 
 const PAVE_URL = "https://api.jobtread.com/pave";
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
+const MAX_PAGES = 100;
 
 type Json = Record<string, unknown>;
 
@@ -107,7 +114,7 @@ async function paginateNodes<T>(
 ): Promise<T[]> {
   const nodes: T[] = [];
   let page: string | null = null;
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < MAX_PAGES; i += 1) {
     const payload = await pave(grantKey, {
       [connectionName]: {
         $: {
@@ -250,12 +257,14 @@ async function fetchBudgetHours(
   grantKey: string,
   jobIds: string[],
 ): Promise<Map<string, number>> {
-  const budgets = new Map<string, number>();
-  if (jobIds.length === 0) return budgets;
-  for (let i = 0; i < jobIds.length; i += 40) {
-    const chunk = jobIds.slice(i, i + 40);
-    const items = await paginateNodes<{
+  if (jobIds.length === 0) return new Map();
+  const items: BudgetCostItem[] = [];
+  for (let i = 0; i < jobIds.length; i += 20) {
+    const chunk = jobIds.slice(i, i + 20);
+    const page = await paginateNodes<{
       quantity?: number | null;
+      unit?: { name?: string | null } | null;
+      document?: { name?: string | null } | null;
       job?: { id?: string | null } | null;
     }>(
       grantKey,
@@ -272,16 +281,65 @@ async function fetchBudgetHours(
       },
       {
         quantity: {},
+        unit: { name: {} },
+        document: { name: {} },
         job: { id: {} },
       },
     );
-    for (const item of items) {
-      const jobId = item.job?.id;
-      if (!jobId) continue;
-      budgets.set(jobId, (budgets.get(jobId) ?? 0) + (item.quantity ?? 0));
+    for (const item of page) {
+      items.push({
+        quantity: item.quantity,
+        unitName: item.unit?.name,
+        documentName: item.document?.name,
+        jobId: item.job?.id,
+      });
     }
   }
-  return budgets;
+  return laborBudgetHours(items);
+}
+
+async function fetchJobScheduleTasks(
+  grantKey: string,
+  jobIds: string[],
+): Promise<ScheduleTask[]> {
+  const tasks: ScheduleTask[] = [];
+  if (jobIds.length === 0) return tasks;
+  for (let i = 0; i < jobIds.length; i += 20) {
+    const chunk = jobIds.slice(i, i + 20);
+    const page = await paginateNodes<{
+      startDate?: string | null;
+      endDate?: string | null;
+      job?: { id?: string | null } | null;
+      taskType?: { id?: string | null } | null;
+    }>(
+      grantKey,
+      "tasks",
+      {
+        where: {
+          and: [
+            [["job", "id"], "in", chunk],
+            [["taskType", "id"], "in", [...INSTALL_TASK_TYPE_IDS]],
+          ],
+        },
+      },
+      {
+        startDate: {},
+        endDate: {},
+        job: { id: {} },
+        taskType: { id: {} },
+      },
+    );
+    for (const task of page) {
+      if (!task.job?.id) continue;
+      if (task.taskType?.id === EMPLOYEE_OUT_TASK_TYPE_ID) continue;
+      tasks.push({
+        jobId: task.job.id,
+        startDate: task.startDate,
+        endDate: task.endDate,
+      });
+    }
+  }
+  return tasks;
 }
 
 async function fetchPeriodHours(
@@ -360,12 +418,28 @@ function jobHoursForCrew(
   jobIds: Iterable<string>,
   budgets: Map<string, number>,
   actuals: Map<string, number>,
+  scheduleByJob: Map<string, ScheduleTask[]>,
+  period: { start: string; end: string },
 ): JobHours[] {
   return [...jobIds].map((jobId) => ({
     jobId,
-    budgetHours: Math.max(0, budgets.get(jobId) ?? 0),
+    budgetHours: periodBudgetHours(
+      Math.max(0, budgets.get(jobId) ?? 0),
+      scheduleByJob.get(jobId) ?? [],
+      period,
+    ),
     actualHours: actuals.get(jobId) ?? 0,
   }));
+}
+
+function assignJobCrew(
+  votes: Record<CrewId, number>,
+): CrewId | null {
+  const ranked = (Object.entries(votes) as Array<[CrewId, number]>).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (!ranked[0] || ranked[0][1] === 0) return null;
+  return ranked[0][0];
 }
 
 export async function buildLiveScoreboard(
@@ -402,6 +476,10 @@ export async function buildLiveScoreboard(
     week: { martin: [], temo: [], fernando: [] },
     month: { martin: [], temo: [], fernando: [] },
   };
+  const jobVotes: Record<"week" | "month", Map<string, Record<CrewId, number>>> = {
+    week: new Map(),
+    month: new Map(),
+  };
 
   for (const task of installTasks) {
     if (!isInstallTask(task)) continue;
@@ -417,11 +495,26 @@ export async function buildLiveScoreboard(
 
     if (rangesOverlap(task.startDate, task.endDate, week.start, week.end)) {
       crewTasks.week[crew].push(task);
-      if (task.job?.id) crewJobs.week[crew].add(task.job.id);
+      if (task.job?.id) {
+        const votes = jobVotes.week.get(task.job.id) ?? { martin: 0, temo: 0, fernando: 0 };
+        votes[crew] += 1;
+        jobVotes.week.set(task.job.id, votes);
+      }
     }
     if (rangesOverlap(task.startDate, task.endDate, month.start, month.end)) {
       crewTasks.month[crew].push(task);
-      if (task.job?.id) crewJobs.month[crew].add(task.job.id);
+      if (task.job?.id) {
+        const votes = jobVotes.month.get(task.job.id) ?? { martin: 0, temo: 0, fernando: 0 };
+        votes[crew] += 1;
+        jobVotes.month.set(task.job.id, votes);
+      }
+    }
+  }
+
+  for (const period of ["week", "month"] as const) {
+    for (const [jobId, votes] of jobVotes[period]) {
+      const crew = assignJobCrew(votes);
+      if (crew) crewJobs[period][crew].add(jobId);
     }
   }
 
@@ -435,12 +528,20 @@ export async function buildLiveScoreboard(
     ),
   ];
 
-  const [budgets, weekHours, monthHours, lifetimeHours] = await Promise.all([
+  const [budgets, weekHours, monthHours, lifetimeHours, scheduleTasks] = await Promise.all([
     fetchBudgetHours(grantKey, allJobIds),
     fetchPeriodHours(grantKey, allJobIds, week.start, week.end),
     fetchPeriodHours(grantKey, allJobIds, month.start, month.end),
     fetchLifetimeHours(grantKey, allJobIds),
+    fetchJobScheduleTasks(grantKey, allJobIds),
   ]);
+
+  const scheduleByJob = new Map<string, ScheduleTask[]>();
+  for (const task of scheduleTasks) {
+    const list = scheduleByJob.get(task.jobId) ?? [];
+    list.push(task);
+    scheduleByJob.set(task.jobId, list);
+  }
 
   const weekActuals = weekHours.size > 0 ? weekHours : lifetimeHours;
   const monthActuals = monthHours.size > 0 ? monthHours : lifetimeHours;
@@ -522,13 +623,13 @@ export async function buildLiveScoreboard(
       name: meta.name,
       members: meta.members,
       week: buildPeriodMetrics({
-        jobs: jobHoursForCrew(crewJobs.week[id], budgets, weekActuals),
+        jobs: jobHoursForCrew(crewJobs.week[id], budgets, weekActuals, scheduleByJob, week),
         jobsOnTime: weekOnTime,
         jobsScheduled: crewTasks.week[id].length,
         callbacks: callbacks.week[id],
       }),
       month: buildPeriodMetrics({
-        jobs: jobHoursForCrew(crewJobs.month[id], budgets, monthActuals),
+        jobs: jobHoursForCrew(crewJobs.month[id], budgets, monthActuals, scheduleByJob, month),
         jobsOnTime: monthOnTime,
         jobsScheduled: crewTasks.month[id].length,
         callbacks: callbacks.month[id],

@@ -31,7 +31,9 @@ export async function getScoreboard(options?: {
         buildLiveSales(grantKey),
       ]);
       payload = { ...crew, sales };
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      console.error("Live JobTread scoreboard failed; serving sample data.", message);
       payload = {
         ...buildSampleScoreboard(),
         sales: buildSampleSales(),

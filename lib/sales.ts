@@ -16,7 +16,7 @@ import {
 import type { SalesBucket, SalesPayload, SalespersonId, SalespersonScore } from "./types";
 
 const PAVE_URL = "https://api.jobtread.com/pave";
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 type Json = Record<string, unknown>;
 
@@ -79,7 +79,7 @@ async function paginateDocuments(
 ): Promise<DocumentNode[]> {
   const nodes: DocumentNode[] = [];
   let page: string | null = null;
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 80; i += 1) {
     const payload = await pave(grantKey, {
       documents: {
         $: {
