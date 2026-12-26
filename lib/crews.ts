@@ -7,7 +7,6 @@ export const INSTALL_TASK_TYPE_IDS = [
   "22NqWdTs3hQi",
   "22NtUPj6dSih",
   "22PbjyWR57Ju",
-  "22Nte9AtZAkp",
   "22Nu27qkKSXW",
 ] as const;
 
@@ -69,6 +68,15 @@ export const CREWS: Array<{
     ],
   },
 ];
+
+export function isSubInstallTask(
+  taskTypeId?: string | null,
+  taskTypeName?: string | null,
+): boolean {
+  if (taskTypeId === SUB_INSTALL_TASK_TYPE_ID) return true;
+  const name = taskTypeName ?? "";
+  return name === "05: Install - Sub" || /install\s*-\s*sub/i.test(name);
+}
 
 export function crewById(id: CrewId) {
   return CREWS.find((crew) => crew.id === id)!;

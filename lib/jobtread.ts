@@ -5,6 +5,8 @@ import {
   INSTALL_TASK_TYPE_IDS,
   JOB_ISSUE_TASK_TYPE_ID,
   ORG_ID,
+  SUB_INSTALL_TASK_TYPE_ID,
+  isSubInstallTask,
   matchCrewFromNames,
   matchCrewFromText,
 } from "./crews";
@@ -172,9 +174,10 @@ function resolveCrew(input: {
 
 function isInstallTask(task: TaskNode): boolean {
   const typeId = task.taskType?.id ?? "";
+  const typeName = task.taskType?.name ?? "";
+  if (isSubInstallTask(typeId, typeName)) return false;
   if (typeId === EMPLOYEE_OUT_TASK_TYPE_ID) return false;
   if ((INSTALL_TASK_TYPE_IDS as readonly string[]).includes(typeId)) return true;
-  const typeName = task.taskType?.name ?? "";
   return /crew|install/i.test(typeName) && !/employee out/i.test(typeName);
 }
 
@@ -310,7 +313,7 @@ async function fetchJobScheduleTasks(
       startDate?: string | null;
       endDate?: string | null;
       job?: { id?: string | null } | null;
-      taskType?: { id?: string | null } | null;
+      taskType?: { id?: string | null; name?: string | null } | null;
     }>(
       grantKey,
       "tasks",
@@ -326,11 +329,13 @@ async function fetchJobScheduleTasks(
         startDate: {},
         endDate: {},
         job: { id: {} },
-        taskType: { id: {} },
+        taskType: { id: {}, name: {} },
       },
     );
     for (const task of page) {
       if (!task.job?.id) continue;
+      if (isSubInstallTask(task.taskType?.id, task.taskType?.name)) continue;
+      if (task.taskType?.id === SUB_INSTALL_TASK_TYPE_ID) continue;
       if (task.taskType?.id === EMPLOYEE_OUT_TASK_TYPE_ID) continue;
       tasks.push({
         jobId: task.job.id,
