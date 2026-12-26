@@ -179,7 +179,7 @@ function InvoiceCard({
       <div className="range">{range}</div>
       <div className="invoice-amount">{formatMoney(bucket.amount)}</div>
       <div className="sales-count">
-        {bucket.count} invoice{bucket.count === 1 ? "" : "s"} · pre-tax
+        {bucket.count} invoice{bucket.count === 1 ? "" : "s"}
       </div>
     </article>
   );

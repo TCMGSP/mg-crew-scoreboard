@@ -252,7 +252,6 @@ export async function buildLiveSales(grantKey: string, now = new Date()): Promis
   return {
     weekLabel: formatWeekLabel(week.start, week.end),
     ytdLabel: formatYtdLabel(ytd.start, ytd.end),
-    amountLabel: "Pre-tax",
     salespeople,
     invoicedWeek: roundBucket(invoicedWeek),
     invoicedYtd: roundBucket(invoicedYtd),
@@ -267,7 +266,6 @@ export function emptySalesPayload(now = new Date()): SalesPayload {
   return {
     weekLabel: formatWeekLabel(week.start, week.end),
     ytdLabel: formatYtdLabel(ytd.start, ytd.end),
-    amountLabel: "Pre-tax",
     salespeople: SALESPEOPLE.map((person) => ({
       id: person.id,
       name: person.name,

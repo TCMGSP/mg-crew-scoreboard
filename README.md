@@ -20,7 +20,7 @@ The server route `/api/scoreboard` reads JobTread with `JOBTREAD_GRANT_KEY`. The
 
 When the key is missing or JobTread is unreachable, the board serves labeled sample data so the TV can run immediately.
 
-Crew bonus pace shows only tier status. Dollar amounts on Page 1 are never displayed. Page 2 shows pre-tax approved sales and invoiced totals.
+Crew bonus pace shows only tier status. Dollar amounts on Page 1 are never displayed. Page 2 shows approved sales and invoiced totals.
 
 ## Local
 

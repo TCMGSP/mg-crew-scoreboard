@@ -55,7 +55,6 @@ export interface SalespersonScore {
 export interface SalesPayload {
   weekLabel: string;
   ytdLabel: string;
-  amountLabel: string;
   salespeople: SalespersonScore[];
   invoicedWeek: SalesBucket;
   invoicedYtd: SalesBucket;

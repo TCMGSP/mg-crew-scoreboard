@@ -54,7 +54,6 @@ export function buildSampleSales(now = new Date()): SalesPayload {
   return {
     weekLabel: formatWeekLabel(week.start, week.end),
     ytdLabel: formatYtdLabel(ytd.start, ytd.end),
-    amountLabel: "Pre-tax",
     salespeople,
     invoicedWeek: { amount: 86420, count: 5 },
     invoicedYtd: { amount: 3214900, count: 312 },
