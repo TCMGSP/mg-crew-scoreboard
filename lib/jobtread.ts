@@ -20,6 +20,7 @@ import {
   nextDay,
   rangesOverlap,
 } from "./dates";
+import { crewCapacityHours, workingDaysInRange } from "./holidays";
 import {
   laborBudgetHours,
   periodBudgetHours,
@@ -601,6 +602,13 @@ export async function buildLiveScoreboard(
     }
   }
 
+  const weekWorkingDays = workingDaysInRange(week.start, week.end);
+  const monthWorkingDays = workingDaysInRange(month.start, month.end);
+  const weekCapacity = crewCapacityHours(weekWorkingDays);
+  const monthCapacity = crewCapacityHours(monthWorkingDays);
+  const weekCapacityLabel = `Full week · ${weekWorkingDays} working days`;
+  const monthCapacityLabel = `Working days elapsed · ${monthWorkingDays} days`;
+
   const crews: CrewScore[] = (["martin", "temo", "fernando"] as CrewId[]).map((id) => {
     const meta = {
       martin: { name: "Martin's Crew", members: "Martin · Omar · Donie" },
@@ -632,12 +640,18 @@ export async function buildLiveScoreboard(
         jobsOnTime: weekOnTime,
         jobsScheduled: crewTasks.week[id].length,
         callbacks: callbacks.week[id],
+        capacityHours: weekCapacity,
+        workingDays: weekWorkingDays,
+        capacityLabel: weekCapacityLabel,
       }),
       month: buildPeriodMetrics({
         jobs: jobHoursForCrew(crewJobs.month[id], budgets, monthActuals, scheduleByJob, month),
         jobsOnTime: monthOnTime,
         jobsScheduled: crewTasks.month[id].length,
         callbacks: callbacks.month[id],
+        capacityHours: monthCapacity,
+        workingDays: monthWorkingDays,
+        capacityLabel: monthCapacityLabel,
       }),
     };
   });

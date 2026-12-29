@@ -17,22 +17,40 @@ const ROTATE_MS = 30 * 1000;
 type PageId = 1 | 2;
 
 function HoursBlock({ metrics }: { metrics: PeriodMetrics }) {
-  const width =
+  const budgetWidth =
     metrics.budgetHours > 0
       ? Math.min(100, (metrics.actualHours / metrics.budgetHours) * 100)
       : metrics.actualHours > 0
         ? 100
         : 0;
+  const capacityWidth =
+    metrics.capacityHours > 0
+      ? Math.min(100, (metrics.actualHours / metrics.capacityHours) * 100)
+      : metrics.actualHours > 0
+        ? 100
+        : 0;
   return (
-    <div>
-      <div className="metric-label">HOURS VS BUDGET</div>
-      <div className={`hours-value tone-${metrics.hoursTone}`}>
-        {metrics.actualHours} <span>/ {metrics.budgetHours} mh</span>
+    <>
+      <div>
+        <div className="metric-label">JOB BUDGET</div>
+        <div className={`hours-value tone-${metrics.hoursTone}`}>
+          {metrics.actualHours} <span>/ {metrics.budgetHours} mh</span>
+        </div>
+        <div className="bar" aria-hidden="true">
+          <i className={`tone-${metrics.hoursTone}`} style={{ width: `${budgetWidth}%` }} />
+        </div>
       </div>
-      <div className="bar" aria-hidden="true">
-        <i className={`tone-${metrics.hoursTone}`} style={{ width: `${width}%` }} />
+      <div>
+        <div className="metric-label">CREW UTILIZATION</div>
+        <div className={`hours-value tone-${metrics.utilizationTone}`}>
+          {metrics.actualHours} <span>/ {metrics.capacityHours} hrs · {metrics.utilizationPercent}%</span>
+        </div>
+        <div className="range">{metrics.capacityLabel}</div>
+        <div className="bar" aria-hidden="true">
+          <i className={`tone-${metrics.utilizationTone}`} style={{ width: `${capacityWidth}%` }} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -99,8 +117,12 @@ function TeamBar({ label, summary }: { label: string; summary: TeamSummary }) {
     <div className="team-bar">
       <span className="label">{label}</span>
       <span>
-        {summary.actualHours} / {summary.budgetHours} mh
+        {summary.actualHours} / {summary.budgetHours} budget mh
       </span>
+      <span>
+        {summary.actualHours} / {summary.capacityHours} capacity · {summary.utilizationPercent}%
+      </span>
+      <span className="label">{summary.capacityLabel}</span>
       <span>
         {summary.jobsOnTime}/{summary.jobsScheduled} on time
       </span>

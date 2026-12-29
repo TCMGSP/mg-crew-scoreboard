@@ -7,6 +7,7 @@ import {
   monthToDateRange,
   yearToDateRange,
 } from "./dates";
+import { crewCapacityHours, workingDaysInRange } from "./holidays";
 import { buildPeriodMetrics, summarizeTeam } from "./metrics";
 import { SALESPEOPLE } from "./salespeople";
 import type { CrewScore, SalesPayload, ScoreboardPayload } from "./types";
@@ -17,12 +18,18 @@ function period(
   jobsOnTime: number,
   jobsScheduled: number,
   callbacks: number,
+  capacityHours: number,
+  workingDays: number,
+  capacityLabel: string,
 ) {
   return buildPeriodMetrics({
     jobs: [{ jobId: "sample", budgetHours, actualHours }],
     jobsOnTime,
     jobsScheduled,
     callbacks,
+    capacityHours,
+    workingDays,
+    capacityLabel,
   });
 }
 
@@ -65,28 +72,34 @@ export function buildSampleSales(now = new Date()): SalesPayload {
 export function buildSampleScoreboard(now = new Date()): ScoreboardPayload {
   const week = currentWeekRange(now);
   const month = monthToDateRange(now);
+  const weekWorkingDays = workingDaysInRange(week.start, week.end);
+  const monthWorkingDays = workingDaysInRange(month.start, month.end);
+  const weekCapacity = crewCapacityHours(weekWorkingDays);
+  const monthCapacity = crewCapacityHours(monthWorkingDays);
+  const weekCapacityLabel = `Full week · ${weekWorkingDays} working days`;
+  const monthCapacityLabel = `Working days elapsed · ${monthWorkingDays} days`;
 
   const crews: CrewScore[] = [
     {
       id: "martin",
       name: CREWS[0].name,
       members: CREWS[0].members,
-      week: period(58, 72, 2, 2, 0),
-      month: period(246, 288, 8, 9, 0),
+      week: period(58, 72, 2, 2, 0, weekCapacity, weekWorkingDays, weekCapacityLabel),
+      month: period(246, 288, 8, 9, 0, monthCapacity, monthWorkingDays, monthCapacityLabel),
     },
     {
       id: "temo",
       name: CREWS[1].name,
       members: CREWS[1].members,
-      week: period(71, 68, 2, 3, 1),
-      month: period(262, 280, 10, 11, 1),
+      week: period(71, 68, 2, 3, 1, weekCapacity, weekWorkingDays, weekCapacityLabel),
+      month: period(262, 280, 10, 11, 1, monthCapacity, monthWorkingDays, monthCapacityLabel),
     },
     {
       id: "fernando",
       name: CREWS[2].name,
       members: CREWS[2].members,
-      week: period(48, 64, 3, 3, 0),
-      month: period(231, 272, 9, 9, 0),
+      week: period(48, 64, 3, 3, 0, weekCapacity, weekWorkingDays, weekCapacityLabel),
+      month: period(231, 272, 9, 9, 0, monthCapacity, monthWorkingDays, monthCapacityLabel),
     },
   ];
 

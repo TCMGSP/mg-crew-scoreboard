@@ -1,4 +1,5 @@
 import { addDays } from "./dates";
+import { isWorkingDay } from "./holidays";
 
 export interface BudgetCostItem {
   quantity?: number | null;
@@ -43,28 +44,36 @@ function taskRange(task: ScheduleTask): { start: string; end: string } | null {
   return start <= end ? { start, end } : { start: end, end: start };
 }
 
-function addRangeDays(days: Set<string>, start: string, end: string) {
-  let cursor = start;
-  while (cursor <= end) {
-    days.add(cursor);
-    cursor = addDays(cursor, 1);
-    if (days.size > 4000) break;
+function collectScheduledDays(
+  tasks: ScheduleTask[],
+  period?: { start: string; end: string },
+): { calendarDays: number; workingDays: number } {
+  const calendar = new Set<string>();
+  const working = new Set<string>();
+  for (const task of tasks) {
+    const range = taskRange(task);
+    if (!range) continue;
+    const start = period ? (range.start > period.start ? range.start : period.start) : range.start;
+    const end = period ? (range.end < period.end ? range.end : period.end) : range.end;
+    if (start > end) continue;
+    let cursor = start;
+    while (cursor <= end) {
+      calendar.add(cursor);
+      if (isWorkingDay(cursor)) working.add(cursor);
+      cursor = addDays(cursor, 1);
+      if (calendar.size > 4000) break;
+    }
   }
+  return { calendarDays: calendar.size, workingDays: working.size };
 }
 
 export function scheduledDays(
   tasks: ScheduleTask[],
   period?: { start: string; end: string },
 ): number {
-  const days = new Set<string>();
-  for (const task of tasks) {
-    const range = taskRange(task);
-    if (!range) continue;
-    const start = period ? (range.start > period.start ? range.start : period.start) : range.start;
-    const end = period ? (range.end < period.end ? range.end : period.end) : range.end;
-    if (start <= end) addRangeDays(days, start, end);
-  }
-  return days.size;
+  const counts = collectScheduledDays(tasks, period);
+  // Jobs scheduled only on weekends or holidays still need a non-zero day count.
+  return counts.workingDays > 0 ? counts.workingDays : counts.calendarDays;
 }
 
 export function periodBudgetHours(

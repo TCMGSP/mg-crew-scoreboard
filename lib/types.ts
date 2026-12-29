@@ -19,6 +19,11 @@ export interface PeriodMetrics {
   paceTone: PaceTone;
   callbacks: number;
   callbackTone: CallbackTone;
+  capacityHours: number;
+  workingDays: number;
+  utilizationPercent: number;
+  utilizationTone: HoursTone;
+  capacityLabel: string;
 }
 
 export interface CrewScore {
@@ -37,6 +42,10 @@ export interface TeamSummary {
   paceLabel: string;
   paceTone: PaceTone;
   callbacks: number;
+  capacityHours: number;
+  workingDays: number;
+  utilizationPercent: number;
+  capacityLabel: string;
 }
 
 export interface SalesBucket {
