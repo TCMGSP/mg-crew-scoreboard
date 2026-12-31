@@ -1,7 +1,7 @@
 import type { BetterIf, KpiFormat, KpiThreshold, Stoplight } from "./kpi";
 
-export type DataMode = "live" | "sample" | "mixed";
-export type MetricSource = "live" | "workbook" | "sample";
+export type DataMode = "live" | "sample" | "mixed" | "empty";
+export type MetricSource = "live" | "workbook" | "sample" | "missing";
 
 export interface KpiCard {
   id: string;
@@ -67,6 +67,8 @@ export interface LeadershipPayload {
   generatedAt: string;
   unlockedPreview: boolean;
   lockBanner: string | null;
+  storageNote: string | null;
+  uploadEnabled: boolean;
   cashOnHand: number | null;
   avgDailyExpense: number | null;
   cashRunwayDays: number | null;
@@ -82,7 +84,6 @@ export interface LeadershipPayload {
     variancePts: number | null;
     gmTone: Stoplight;
     planTarget: number;
-    workbookTarget: number;
     netProfitMargin: number | null;
     netTone: Stoplight;
     jobsCompleted: number;

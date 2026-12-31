@@ -1,4 +1,15 @@
-import { JOB_ISSUE_TASK_TYPE_ID } from "./crews";
+import {
+  laborBudgetHours,
+  periodBudgetHours,
+  type BudgetCostItem,
+  type ScheduleTask,
+} from "./budget";
+import {
+  EMPLOYEE_OUT_TASK_TYPE_ID,
+  INSTALL_TASK_TYPE_IDS,
+  JOB_ISSUE_TASK_TYPE_ID,
+  isSubInstallTask,
+} from "./crews";
 import { etDateString, etDayStartIso, nextDay } from "./dates";
 import { connectionSum, paginateNodes } from "./pave";
 
@@ -14,6 +25,7 @@ export interface LivePeriodMetrics {
   commSent: number;
   commWonCount: number;
   hoursActual: number;
+  hoursBudget: number | null;
   callbacks: number;
   productionBilled: number;
   depositBilled: number;
@@ -224,19 +236,116 @@ async function fetchTurfSold(grantKey: string, start: string, end: string): Prom
   return total;
 }
 
-async function fetchHours(grantKey: string, start: string, end: string): Promise<number> {
-  const payloadSum = await connectionSum(
+async function fetchCrewHours(
+  grantKey: string,
+  start: string,
+  end: string,
+): Promise<{ actual: number; budget: number | null }> {
+  const tasks = await paginateNodes<{
+    startDate?: string | null;
+    endDate?: string | null;
+    job?: { id?: string | null } | null;
+    taskType?: { id?: string | null; name?: string | null } | null;
+  }>(
     grantKey,
-    "timeEntries",
+    "tasks",
     {
-      and: [
-        ["startedAt", ">=", etDayStartIso(start)],
-        ["startedAt", "<", etDayStartIso(nextDay(end))],
-      ],
+      where: {
+        and: [
+          [["taskType", "id"], "in", [...INSTALL_TASK_TYPE_IDS]],
+          ["startDate", "<=", end],
+          ["endDate", ">=", start],
+        ],
+      },
     },
-    "minutes",
+    {
+      startDate: {},
+      endDate: {},
+      job: { id: {} },
+      taskType: { id: {}, name: {} },
+    },
   );
-  return payloadSum / 60;
+
+  const scheduleByJob = new Map<string, ScheduleTask[]>();
+  for (const task of tasks) {
+    if (!task.job?.id) continue;
+    if (isSubInstallTask(task.taskType?.id, task.taskType?.name)) continue;
+    if (task.taskType?.id === EMPLOYEE_OUT_TASK_TYPE_ID) continue;
+    const list = scheduleByJob.get(task.job.id) ?? [];
+    list.push({ jobId: task.job.id, startDate: task.startDate, endDate: task.endDate });
+    scheduleByJob.set(task.job.id, list);
+  }
+  const jobIds = [...scheduleByJob.keys()];
+  if (jobIds.length === 0) return { actual: 0, budget: null };
+
+  const items: BudgetCostItem[] = [];
+  for (let i = 0; i < jobIds.length; i += 20) {
+    const chunk = jobIds.slice(i, i + 20);
+    const page = await paginateNodes<{
+      quantity?: number | null;
+      unit?: { name?: string | null } | null;
+      document?: { name?: string | null } | null;
+      job?: { id?: string | null } | null;
+    }>(
+      grantKey,
+      "costItems",
+      {
+        where: {
+          and: [
+            [["job", "id"], "in", chunk],
+            ["name", "like", "Labor - Installation%"],
+            [["document", "type"], "customerOrder"],
+            [["document", "status"], "approved"],
+          ],
+        },
+      },
+      {
+        quantity: {},
+        unit: { name: {} },
+        document: { name: {} },
+        job: { id: {} },
+      },
+    );
+    for (const item of page) {
+      items.push({
+        quantity: item.quantity,
+        unitName: item.unit?.name,
+        documentName: item.document?.name,
+        jobId: item.job?.id,
+      });
+    }
+  }
+  const budgets = laborBudgetHours(items);
+  let budget = 0;
+  let budgetJobs = 0;
+  for (const jobId of jobIds) {
+    const full = budgets.get(jobId);
+    if (full == null) continue;
+    budget += periodBudgetHours(full, scheduleByJob.get(jobId) ?? [], { start, end });
+    budgetJobs += 1;
+  }
+
+  let actualMinutes = 0;
+  for (let i = 0; i < jobIds.length; i += 20) {
+    const chunk = jobIds.slice(i, i + 20);
+    actualMinutes += await connectionSum(
+      grantKey,
+      "timeEntries",
+      {
+        and: [
+          [["job", "id"], "in", chunk],
+          ["startedAt", ">=", etDayStartIso(start)],
+          ["startedAt", "<", etDayStartIso(nextDay(end))],
+        ],
+      },
+      "minutes",
+    );
+  }
+
+  return {
+    actual: actualMinutes / 60,
+    budget: budgetJobs > 0 ? budget : null,
+  };
 }
 
 async function fetchCallbacks(grantKey: string, start: string, end: string): Promise<number> {
@@ -262,12 +371,12 @@ export async function fetchLivePeriod(
   start: string,
   end: string,
 ): Promise<LivePeriodMetrics> {
-  const [leads, orders, invoices, sfSold, hoursActual, callbacks, collected] = await Promise.all([
+  const [leads, orders, invoices, sfSold, hours, callbacks, collected] = await Promise.all([
     fetchJobsCreated(grantKey, start, end),
     fetchOrders(grantKey, start),
     fetchInvoices(grantKey, start, end),
     fetchTurfSold(grantKey, start, end),
-    fetchHours(grantKey, start, end),
+    fetchCrewHours(grantKey, start, end),
     fetchCallbacks(grantKey, start, end),
     connectionSum(
       grantKey,
@@ -292,7 +401,8 @@ export async function fetchLivePeriod(
     commWon: 0,
     commSent: 0,
     commWonCount: 0,
-    hoursActual,
+    hoursActual: hours.actual,
+    hoursBudget: hours.budget,
     callbacks,
     productionBilled: 0,
     depositBilled: 0,
@@ -338,6 +448,7 @@ export async function fetchLivePeriod(
   metrics.invoicedTotal = Math.round(metrics.invoicedTotal);
   metrics.sfSold = Math.round(metrics.sfSold);
   metrics.hoursActual = Math.round(metrics.hoursActual);
+  metrics.hoursBudget = metrics.hoursBudget == null ? null : Math.round(metrics.hoursBudget);
   return metrics;
 }
 

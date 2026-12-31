@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { DEFAULT_THRESHOLDS, type KpiThreshold } from "./kpi";
+import { LEADERSHIP_THRESHOLDS } from "./leadership-kpi";
 import { Q1_2027_WEEK_ENDINGS } from "./q1-calendar";
 import {
   cellDate,
@@ -115,7 +114,7 @@ function sumFilled(values: Array<number | null>): number | null {
 }
 
 function parseThresholds(sheet: SheetData | undefined): KpiThreshold[] {
-  const thresholds = DEFAULT_THRESHOLDS.map((item) => ({ ...item }));
+  const thresholds = [...DEFAULT_THRESHOLDS, ...LEADERSHIP_THRESHOLDS].map((item) => ({ ...item }));
   if (!sheet) return thresholds;
   for (let row = 6; row <= 93; row += 1) {
     const name = cellString(sheet, `B${row}`);
@@ -280,9 +279,24 @@ export function parseScorecardWorkbook(buf: Buffer): WorkbookScorecard {
   };
 }
 
-export function loadDefaultWorkbook(): WorkbookScorecard {
-  const file = path.join(process.cwd(), "data/MG_Scorecard_2027_4.2M_DRAFT.xlsx");
-  return parseScorecardWorkbook(readFileSync(file));
+export function emptyWorkbook(): WorkbookScorecard {
+  return {
+    thresholds: [...DEFAULT_THRESHOLDS, ...LEADERSHIP_THRESHOLDS].map((item) => ({ ...item })),
+    weekEndings: [...Q1_2027_WEEK_ENDINGS],
+    weeks: {},
+    cashOnHand: null,
+    avgDailyExpense: null,
+    ar: { current: null, d31: null, d61: null, d90: null },
+    margins: { estimatedGm: null, actualGm: null, jobsCompleted: 0 },
+    netProfitMargin: null,
+    forecast: {
+      week1Ending: "2027-01-01",
+      avgDailyExpense: null,
+      startingCash: null,
+      lines: [],
+    },
+    filledWeekCells: 0,
+  };
 }
 
 export function qtdFromWeeks(

@@ -15,38 +15,33 @@ import {
 import { fetchLivePeriod, type LivePeriodMetrics } from "./q1-jobtread";
 import { SAMPLE_WEEK, sampleWorkbookOverlay } from "./q1-sample";
 import type { KpiCard, MetricSource, PublicQ1Payload } from "./q1-types";
-import { loadDefaultWorkbook, qtdFromWeeks, type WorkbookScorecard } from "./workbook";
+import { isDemoMode } from "./runtime";
+import { loadScorecardWorkbook } from "./scorecard-store";
+import { qtdFromWeeks, type WorkbookScorecard } from "./workbook";
 
 const CACHE_MS = 5 * 60 * 1000;
 
-let publicCache: { expiresAt: number; payload: PublicQ1Payload } | null = null;
-let workbookCache: WorkbookScorecard | null = null;
-let uploadedWorkbook: WorkbookScorecard | null = null;
+let publicCache: { expiresAt: number; key: string; payload: PublicQ1Payload } | null = null;
 
-export function getWorkbookSnapshot(): WorkbookScorecard {
-  if (uploadedWorkbook) return uploadedWorkbook;
-  if (!workbookCache) workbookCache = loadDefaultWorkbook();
-  return workbookCache;
-}
-
-export function setUploadedWorkbook(parsed: WorkbookScorecard): void {
-  uploadedWorkbook = parsed;
+export function clearScorecardCache(): void {
   publicCache = null;
 }
 
-function weekValue(
+function resolveMetric(
   live: number | null | undefined,
   workbook: number | null | undefined,
   sample: number,
   liveEnabled: boolean,
-): { value: number; source: MetricSource } {
+  demo: boolean,
+): { value: number | null; source: MetricSource } {
   if (liveEnabled && live != null && Number.isFinite(live)) {
     return { value: live, source: "live" };
   }
   if (workbook != null && Number.isFinite(workbook)) {
     return { value: workbook, source: "workbook" };
   }
-  return { value: sample, source: "sample" };
+  if (demo) return { value: sample, source: "sample" };
+  return { value: null, source: "missing" };
 }
 
 function card(input: {
@@ -71,17 +66,14 @@ function card(input: {
     weekTarget: threshold.weeklyTarget,
     qtdTarget,
     weekTone: stoplightFor(input.weekValue, threshold),
-    qtdTone: stoplightFor(
-      threshold.format === "percent" ? input.qtdValue : input.qtdValue,
-      {
-        ...threshold,
-        greenAt: threshold.format === "percent" ? threshold.greenAt : qtdTarget,
-        redAt:
-          threshold.format === "percent" || threshold.redAt == null || threshold.weeklyTarget == null
-            ? threshold.redAt
-            : threshold.redAt * Math.max(1, input.weeksElapsed),
-      },
-    ),
+    qtdTone: stoplightFor(input.qtdValue, {
+      ...threshold,
+      greenAt: threshold.format === "percent" ? threshold.greenAt : qtdTarget,
+      redAt:
+        threshold.format === "percent" || threshold.redAt == null || threshold.weeklyTarget == null
+          ? threshold.redAt
+          : threshold.redAt * Math.max(1, input.weeksElapsed),
+    }),
     weekGauge: gaugePercent(input.weekValue, threshold.weeklyTarget, threshold.betterIf),
     qtdGauge: gaugePercent(
       input.qtdValue,
@@ -98,24 +90,47 @@ function hoursPct(actual: number | null, budget: number | null): number | null {
   return actual / budget;
 }
 
+function publicThresholds(workbook: WorkbookScorecard): KpiThreshold[] {
+  const publicIds = new Set([
+    "weeklyLeads",
+    "sfSold",
+    "resWon",
+    "resSent",
+    "resWonCount",
+    "commWon",
+    "commSent",
+    "commWonCount",
+    "sfLaid",
+    "hoursPct",
+    "callbacks",
+    "productionBilled",
+    "depositBilled",
+    "collected",
+  ]);
+  return workbook.thresholds.filter((item) => publicIds.has(item.id));
+}
+
 export async function buildPublicQ1Scorecard(options?: {
   refresh?: boolean;
   now?: Date;
+  demo?: boolean;
 }): Promise<PublicQ1Payload> {
   const now = options?.now ?? new Date();
-  if (!options?.refresh && publicCache && publicCache.expiresAt > Date.now()) {
+  const demo = isDemoMode(Boolean(options?.demo));
+  const cacheKey = demo ? "demo" : "live";
+  if (!options?.refresh && publicCache && publicCache.expiresAt > Date.now() && publicCache.key === cacheKey) {
     return publicCache.payload;
   }
 
   const week = currentScorecardWeek(now);
   const qtd = q1ToDateRange(now);
-  const rawWorkbook = getWorkbookSnapshot();
+  const loaded = await loadScorecardWorkbook();
   const grantKey = process.env.JOBTREAD_GRANT_KEY?.trim();
   let liveWeek: LivePeriodMetrics | null = null;
   let liveQtd: LivePeriodMetrics | null = null;
   let liveOk = false;
 
-  if (grantKey) {
+  if (grantKey && !demo) {
     try {
       [liveWeek, liveQtd] = await Promise.all([
         fetchLivePeriod(grantKey, week.start, week.end > qtd.end ? qtd.end : week.end),
@@ -124,66 +139,89 @@ export async function buildPublicQ1Scorecard(options?: {
       liveOk = true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
-      console.error("Live Q1 JobTread metrics failed; using workbook/sample.", message);
+      console.error("Live Q1 JobTread metrics failed; showing available real data only.", message);
     }
   }
 
-  const overlaySample = !liveOk && rawWorkbook.filledWeekCells === 0;
-  const workbook = overlaySample ? sampleWorkbookOverlay(rawWorkbook) : rawWorkbook;
+  const workbook = demo ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
   const weekIndex = Math.max(0, (week.index || 1) - 1);
-  const wb = (id: string) => workbook.weeks[id]?.[weekIndex] ?? null;
-  const qtdSum = (id: string) => qtdFromWeeks(workbook.weeks[id], qtd.weeksElapsed, "sum");
+  const wb = (id: string) => (demo ? workbook.weeks[id]?.[weekIndex] ?? null : loaded.workbook.weeks[id]?.[weekIndex] ?? null);
+  const qtdSum = (id: string) =>
+    qtdFromWeeks((demo ? workbook.weeks[id] : loaded.workbook.weeks[id]), qtd.weeksElapsed, "sum");
+  const thresholds = publicThresholds(workbook);
 
-  const leads = weekValue(liveWeek?.weeklyLeads, overlaySample ? null : wb("weeklyLeads"), SAMPLE_WEEK.weeklyLeads, liveOk);
-  const sfSold = weekValue(liveWeek?.sfSold, overlaySample ? null : wb("sfSold"), SAMPLE_WEEK.sfSold, liveOk);
-  const resWon = weekValue(liveWeek?.resWon, overlaySample ? null : wb("resWon"), SAMPLE_WEEK.resWon, liveOk);
-  const resSent = weekValue(liveWeek?.resSent, overlaySample ? null : wb("resSent"), SAMPLE_WEEK.resSent, liveOk);
-  const resWonCount = weekValue(liveWeek?.resWonCount, overlaySample ? null : wb("resWonCount"), SAMPLE_WEEK.resWonCount, liveOk);
-  const commWon = weekValue(liveWeek?.commWon, overlaySample ? null : wb("commWon"), SAMPLE_WEEK.commWon, liveOk);
-  const commSent = weekValue(liveWeek?.commSent, overlaySample ? null : wb("commSent"), SAMPLE_WEEK.commSent, liveOk);
-  const commWonCount = weekValue(liveWeek?.commWonCount, overlaySample ? null : wb("commWonCount"), SAMPLE_WEEK.commWonCount, liveOk);
-  const sfLaid = weekValue(null, overlaySample ? null : wb("sfLaid"), SAMPLE_WEEK.sfLaid, false);
-  const hoursActual = weekValue(liveWeek?.hoursActual, overlaySample ? null : wb("hoursActual"), SAMPLE_WEEK.hoursActual, liveOk);
-  const hoursBudget = weekValue(null, overlaySample ? null : wb("hoursBudget"), SAMPLE_WEEK.hoursBudget, false);
-  const callbacks = weekValue(liveWeek?.callbacks, overlaySample ? null : wb("callbacks"), SAMPLE_WEEK.callbacks, liveOk);
-  const production = weekValue(liveWeek?.productionBilled, overlaySample ? null : wb("productionBilled"), SAMPLE_WEEK.productionBilled, liveOk);
-  const deposits = weekValue(liveWeek?.depositBilled, overlaySample ? null : wb("depositBilled"), SAMPLE_WEEK.depositBilled, liveOk);
-  const collected = weekValue(liveWeek?.collected, overlaySample ? null : wb("collected"), SAMPLE_WEEK.collected, liveOk);
+  const leads = resolveMetric(liveWeek?.weeklyLeads, wb("weeklyLeads"), SAMPLE_WEEK.weeklyLeads, liveOk, demo);
+  const sfSold = resolveMetric(liveWeek?.sfSold, wb("sfSold"), SAMPLE_WEEK.sfSold, liveOk, demo);
+  const resWon = resolveMetric(liveWeek?.resWon, wb("resWon"), SAMPLE_WEEK.resWon, liveOk, demo);
+  const resSent = resolveMetric(liveWeek?.resSent, wb("resSent"), SAMPLE_WEEK.resSent, liveOk, demo);
+  const resWonCount = resolveMetric(liveWeek?.resWonCount, wb("resWonCount"), SAMPLE_WEEK.resWonCount, liveOk, demo);
+  const commWon = resolveMetric(liveWeek?.commWon, wb("commWon"), SAMPLE_WEEK.commWon, liveOk, demo);
+  const commSent = resolveMetric(liveWeek?.commSent, wb("commSent"), SAMPLE_WEEK.commSent, liveOk, demo);
+  const commWonCount = resolveMetric(liveWeek?.commWonCount, wb("commWonCount"), SAMPLE_WEEK.commWonCount, liveOk, demo);
+  const sfLaid = resolveMetric(null, wb("sfLaid"), SAMPLE_WEEK.sfLaid, false, demo);
+  const hoursActual = resolveMetric(liveWeek?.hoursActual, wb("hoursActual"), SAMPLE_WEEK.hoursActual, liveOk, demo);
+  const hoursBudget = resolveMetric(liveWeek?.hoursBudget, wb("hoursBudget"), SAMPLE_WEEK.hoursBudget, liveOk && liveWeek?.hoursBudget != null, demo);
+  const callbacks = resolveMetric(liveWeek?.callbacks, wb("callbacks"), SAMPLE_WEEK.callbacks, liveOk, demo);
+  const production = resolveMetric(liveWeek?.productionBilled, wb("productionBilled"), SAMPLE_WEEK.productionBilled, liveOk, demo);
+  const deposits = resolveMetric(liveWeek?.depositBilled, wb("depositBilled"), SAMPLE_WEEK.depositBilled, liveOk, demo);
+  const collected = resolveMetric(liveWeek?.collected, wb("collected"), SAMPLE_WEEK.collected, liveOk, demo);
 
   const hoursWeek = hoursPct(hoursActual.value, hoursBudget.value);
-  const hoursQtd = hoursPct(
-    liveOk ? liveQtd?.hoursActual ?? hoursActual.value : qtdSum("hoursActual") ?? hoursActual.value,
-    qtdSum("hoursBudget") ?? hoursBudget.value,
-  );
+  const hoursQtdActual = liveOk ? liveQtd?.hoursActual ?? hoursActual.value : qtdSum("hoursActual") ?? hoursActual.value;
+  const hoursQtdBudget = liveOk ? liveQtd?.hoursBudget ?? hoursBudget.value : qtdSum("hoursBudget") ?? hoursBudget.value;
+  const hoursQtd = hoursPct(hoursQtdActual, hoursQtdBudget);
 
   const cards: KpiCard[] = [
-    card({ id: "weeklyLeads", thresholds: workbook.thresholds, weekValue: leads.value, qtdValue: liveOk ? liveQtd?.weeklyLeads ?? leads.value : qtdSum("weeklyLeads") ?? leads.value, weeksElapsed: qtd.weeksElapsed, source: leads.source }),
-    card({ id: "sfSold", thresholds: workbook.thresholds, weekValue: sfSold.value, qtdValue: liveOk ? liveQtd?.sfSold ?? sfSold.value : qtdSum("sfSold") ?? sfSold.value, weeksElapsed: qtd.weeksElapsed, source: sfSold.source }),
-    card({ id: "resWon", thresholds: workbook.thresholds, weekValue: resWon.value, qtdValue: liveOk ? liveQtd?.resWon ?? resWon.value : qtdSum("resWon") ?? resWon.value, weeksElapsed: qtd.weeksElapsed, source: resWon.source }),
-    card({ id: "resSent", thresholds: workbook.thresholds, weekValue: resSent.value, qtdValue: liveOk ? liveQtd?.resSent ?? resSent.value : qtdSum("resSent") ?? resSent.value, weeksElapsed: qtd.weeksElapsed, source: resSent.source, helper: `${resWonCount.value} won this week` }),
-    card({ id: "resWonCount", thresholds: workbook.thresholds, weekValue: resWonCount.value, qtdValue: liveOk ? liveQtd?.resWonCount ?? resWonCount.value : qtdSum("resWonCount") ?? resWonCount.value, weeksElapsed: qtd.weeksElapsed, source: resWonCount.source }),
-    card({ id: "commWon", thresholds: workbook.thresholds, weekValue: commWon.value, qtdValue: liveOk ? liveQtd?.commWon ?? commWon.value : qtdSum("commWon") ?? commWon.value, weeksElapsed: qtd.weeksElapsed, source: commWon.source }),
-    card({ id: "commSent", thresholds: workbook.thresholds, weekValue: commSent.value, qtdValue: liveOk ? liveQtd?.commSent ?? commSent.value : qtdSum("commSent") ?? commSent.value, weeksElapsed: qtd.weeksElapsed, source: commSent.source, helper: `${commWonCount.value} won this week` }),
-    card({ id: "commWonCount", thresholds: workbook.thresholds, weekValue: commWonCount.value, qtdValue: liveOk ? liveQtd?.commWonCount ?? commWonCount.value : qtdSum("commWonCount") ?? commWonCount.value, weeksElapsed: qtd.weeksElapsed, source: commWonCount.source }),
-    card({ id: "sfLaid", thresholds: workbook.thresholds, weekValue: sfLaid.value, qtdValue: qtdSum("sfLaid") ?? sfLaid.value, weeksElapsed: qtd.weeksElapsed, source: sfLaid.source, helper: "From scorecard workbook / manual entry" }),
-    card({ id: "hoursPct", thresholds: workbook.thresholds, weekValue: hoursWeek, qtdValue: hoursQtd, weeksElapsed: qtd.weeksElapsed, source: hoursActual.source, helper: `${hoursActual.value} actual / ${hoursBudget.value} budget hrs` }),
-    card({ id: "callbacks", thresholds: workbook.thresholds, weekValue: callbacks.value, qtdValue: liveOk ? liveQtd?.callbacks ?? callbacks.value : qtdSum("callbacks") ?? callbacks.value, weeksElapsed: qtd.weeksElapsed, source: callbacks.source, helper: "Lower is better" }),
-    card({ id: "productionBilled", thresholds: workbook.thresholds, weekValue: production.value, qtdValue: liveOk ? liveQtd?.productionBilled ?? production.value : qtdSum("productionBilled") ?? production.value, weeksElapsed: qtd.weeksElapsed, source: production.source }),
-    card({ id: "depositBilled", thresholds: workbook.thresholds, weekValue: deposits.value, qtdValue: liveOk ? liveQtd?.depositBilled ?? deposits.value : qtdSum("depositBilled") ?? deposits.value, weeksElapsed: qtd.weeksElapsed, source: deposits.source }),
-    card({ id: "collected", thresholds: workbook.thresholds, weekValue: collected.value, qtdValue: liveOk ? liveQtd?.collected ?? collected.value : qtdSum("collected") ?? collected.value, weeksElapsed: qtd.weeksElapsed, source: collected.source }),
+    card({ id: "weeklyLeads", thresholds, weekValue: leads.value, qtdValue: liveOk ? liveQtd?.weeklyLeads ?? leads.value : qtdSum("weeklyLeads") ?? leads.value, weeksElapsed: qtd.weeksElapsed, source: leads.source }),
+    card({ id: "sfSold", thresholds, weekValue: sfSold.value, qtdValue: liveOk ? liveQtd?.sfSold ?? sfSold.value : qtdSum("sfSold") ?? sfSold.value, weeksElapsed: qtd.weeksElapsed, source: sfSold.source }),
+    card({ id: "resWon", thresholds, weekValue: resWon.value, qtdValue: liveOk ? liveQtd?.resWon ?? resWon.value : qtdSum("resWon") ?? resWon.value, weeksElapsed: qtd.weeksElapsed, source: resWon.source }),
+    card({ id: "resSent", thresholds, weekValue: resSent.value, qtdValue: liveOk ? liveQtd?.resSent ?? resSent.value : qtdSum("resSent") ?? resSent.value, weeksElapsed: qtd.weeksElapsed, source: resSent.source, helper: resWonCount.value == null ? undefined : `${resWonCount.value} won this week` }),
+    card({ id: "resWonCount", thresholds, weekValue: resWonCount.value, qtdValue: liveOk ? liveQtd?.resWonCount ?? resWonCount.value : qtdSum("resWonCount") ?? resWonCount.value, weeksElapsed: qtd.weeksElapsed, source: resWonCount.source }),
+    card({ id: "commWon", thresholds, weekValue: commWon.value, qtdValue: liveOk ? liveQtd?.commWon ?? commWon.value : qtdSum("commWon") ?? commWon.value, weeksElapsed: qtd.weeksElapsed, source: commWon.source }),
+    card({ id: "commSent", thresholds, weekValue: commSent.value, qtdValue: liveOk ? liveQtd?.commSent ?? commSent.value : qtdSum("commSent") ?? commSent.value, weeksElapsed: qtd.weeksElapsed, source: commSent.source, helper: commWonCount.value == null ? undefined : `${commWonCount.value} won this week` }),
+    card({ id: "commWonCount", thresholds, weekValue: commWonCount.value, qtdValue: liveOk ? liveQtd?.commWonCount ?? commWonCount.value : qtdSum("commWonCount") ?? commWonCount.value, weeksElapsed: qtd.weeksElapsed, source: commWonCount.source }),
+    card({ id: "sfLaid", thresholds, weekValue: sfLaid.value, qtdValue: qtdSum("sfLaid") ?? sfLaid.value, weeksElapsed: qtd.weeksElapsed, source: sfLaid.source, helper: "From the 2027 scorecard workbook" }),
+    card({
+      id: "hoursPct",
+      thresholds,
+      weekValue: hoursWeek,
+      qtdValue: hoursQtd,
+      weeksElapsed: qtd.weeksElapsed,
+      source: hoursActual.source === "live" && hoursBudget.source === "live" ? "live" : hoursActual.source,
+      helper:
+        hoursActual.value == null || hoursBudget.value == null
+          ? "No data yet"
+          : `${hoursActual.value} actual / ${hoursBudget.value} budget hrs`,
+    }),
+    card({ id: "callbacks", thresholds, weekValue: callbacks.value, qtdValue: liveOk ? liveQtd?.callbacks ?? callbacks.value : qtdSum("callbacks") ?? callbacks.value, weeksElapsed: qtd.weeksElapsed, source: callbacks.source, helper: "Lower is better" }),
+    card({ id: "productionBilled", thresholds, weekValue: production.value, qtdValue: liveOk ? liveQtd?.productionBilled ?? production.value : qtdSum("productionBilled") ?? production.value, weeksElapsed: qtd.weeksElapsed, source: production.source }),
+    card({ id: "depositBilled", thresholds, weekValue: deposits.value, qtdValue: liveOk ? liveQtd?.depositBilled ?? deposits.value : qtdSum("depositBilled") ?? deposits.value, weeksElapsed: qtd.weeksElapsed, source: deposits.source }),
+    card({ id: "collected", thresholds, weekValue: collected.value, qtdValue: liveOk ? liveQtd?.collected ?? collected.value : qtdSum("collected") ?? collected.value, weeksElapsed: qtd.weeksElapsed, source: collected.source }),
   ];
 
+  if (demo) {
+    for (const item of cards) item.source = "sample";
+  }
+
   const sourcesUsed = new Set(cards.map((item) => item.source));
-  const mode = liveOk && sourcesUsed.has("live") && sourcesUsed.size === 1
-    ? "live"
+  const mode = demo
+    ? "sample"
     : liveOk
-      ? "mixed"
-      : "sample";
-  const statusLabel = liveOk
-    ? mode === "live"
-      ? "Live JobTread"
-      : "Live JobTread + Scorecard workbook"
-    : "Sample Data — Add JOBTREAD_GRANT_KEY for Live JobTread";
+      ? sourcesUsed.has("workbook")
+        ? "mixed"
+        : "live"
+      : sourcesUsed.has("workbook")
+        ? "mixed"
+        : "empty";
+  const statusLabel = demo
+    ? "Demo Data — local only"
+    : liveOk
+      ? sourcesUsed.has("workbook")
+        ? "Live JobTread + Scorecard workbook"
+        : "Live JobTread"
+      : sourcesUsed.has("workbook")
+        ? "Scorecard workbook"
+        : "No data yet";
 
   const payload: PublicQ1Payload = {
     mode,
@@ -206,7 +244,7 @@ export async function buildPublicQ1Scorecard(options?: {
   };
 
   publicSafeJson(payload);
-  publicCache = { expiresAt: Date.now() + CACHE_MS, payload };
+  publicCache = { expiresAt: Date.now() + CACHE_MS, key: cacheKey, payload };
   return payload;
 }
 

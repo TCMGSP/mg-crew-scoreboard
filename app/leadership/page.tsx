@@ -9,7 +9,7 @@ function money(value: number | null): string {
 }
 
 export default function LeadershipPage() {
-  const [session, setSession] = useState<{ locked: boolean; authorized: boolean; previewBanner: string | null } | null>(null);
+  const [session, setSession] = useState<{ locked: boolean; authorized: boolean; previewBanner: string | null; missingKeyOnDeploy?: boolean } | null>(null);
   const [data, setData] = useState<LeadershipPayload | null>(null);
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -17,13 +17,14 @@ export default function LeadershipPage() {
 
   const loadSession = useCallback(async () => {
     const response = await fetch("/api/leadership/session", { cache: "no-store" });
-    const payload = (await response.json()) as { locked: boolean; authorized: boolean; previewBanner: string | null };
+    const payload = (await response.json()) as { locked: boolean; authorized: boolean; previewBanner: string | null; missingKeyOnDeploy?: boolean };
     setSession(payload);
     return payload;
   }, []);
 
   const loadData = useCallback(async () => {
-    const response = await fetch("/api/leadership", { cache: "no-store" });
+    const demo = new URLSearchParams(window.location.search).get("demo") === "1";
+    const response = await fetch(`/api/leadership${demo ? "?demo=1" : ""}`, { cache: "no-store" });
     if (response.status === 401) {
       setData(null);
       setError("Enter the leadership access key to continue.");
@@ -66,7 +67,8 @@ export default function LeadershipPage() {
     try {
       const form = new FormData();
       form.set("file", file);
-      const response = await fetch("/api/leadership/upload", { method: "POST", body: form });
+      const demo = new URLSearchParams(window.location.search).get("demo") === "1";
+      const response = await fetch(`/api/leadership/upload${demo ? "?demo=1" : ""}`, { method: "POST", body: form });
       if (!response.ok) {
         const payload = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(payload.error || "Upload failed");
@@ -94,6 +96,9 @@ export default function LeadershipPage() {
           <p className="eyebrow">MODERN GROUNDS LLC</p>
           <h1>Leadership access</h1>
           <p>This private view is excluded from the shop TV rotation.</p>
+          {session.missingKeyOnDeploy ? (
+            <p className="lock-error">LEADERSHIP_ACCESS_KEY is required on this deployed environment.</p>
+          ) : null}
           <input
             type="password"
             value={passcode}
@@ -112,15 +117,16 @@ export default function LeadershipPage() {
 
   const arTotal = data.ar.total ?? 0;
   const buckets = [
-    { label: "0–30", value: data.ar.current ?? 0, color: "#3ee08a" },
-    { label: "31–60", value: data.ar.d31 ?? 0, color: "#f0b429" },
-    { label: "61–90", value: data.ar.d61 ?? 0, color: "#ff9f43" },
-    { label: "90+", value: data.ar.d90 ?? 0, color: "#ff5d5d" },
+    { label: "0–30", value: data.ar.current, color: "#3ee08a" },
+    { label: "31–60", value: data.ar.d31, color: "#f0b429" },
+    { label: "61–90", value: data.ar.d61, color: "#ff9f43" },
+    { label: "90+", value: data.ar.d90, color: "#ff5d5d" },
   ];
 
   return (
     <main className="leadership">
       {data.lockBanner ? <div className="preview-banner">{data.lockBanner}</div> : null}
+      {data.storageNote ? <div className="preview-banner">{data.storageNote}</div> : null}
       <header className="leadership-header">
         <div>
           <p className="eyebrow">PRIVATE LEADERSHIP VIEW</p>
@@ -129,14 +135,18 @@ export default function LeadershipPage() {
         </div>
         <div className="leadership-actions">
           <span className={`pill ${data.mode === "sample" ? "sample" : "live"}`}>{data.statusLabel}</span>
-          <label className="upload">
-            {uploading ? "Uploading…" : "Upload .xlsx scorecard"}
-            <input
-              type="file"
-              accept=".xlsx"
-              onChange={(event) => void onUpload(event.target.files?.[0])}
-            />
-          </label>
+          {data.uploadEnabled ? (
+            <label className="upload">
+              {uploading ? "Uploading…" : "Upload .xlsx scorecard"}
+              <input
+                type="file"
+                accept=".xlsx"
+                onChange={(event) => void onUpload(event.target.files?.[0])}
+              />
+            </label>
+          ) : (
+            <span className="muted">Uploads disabled until durable storage is configured</span>
+          )}
         </div>
       </header>
 
@@ -154,7 +164,7 @@ export default function LeadershipPage() {
         <article className="lead-card">
           <div className="metric-label">CASH RUNWAY</div>
           <div className={`lead-value tone-${data.cashRunwayTone === "yellow" ? "amber" : data.cashRunwayTone}`}>
-            {data.cashRunwayDays ?? "—"} days
+            {data.cashRunwayDays == null ? "No data yet" : `${data.cashRunwayDays} days`}
           </div>
           <div className="bar">
             <i
@@ -228,14 +238,13 @@ export default function LeadershipPage() {
               <span>Actual vs est.</span>
               <strong>
                 {data.margins.variancePts == null
-                  ? "—"
+                  ? "No data yet"
                   : `${(data.margins.variancePts * 100).toFixed(1)} pts`}
               </strong>
             </div>
           </div>
           <p className="muted">
-            Workbook green ≥ {Math.round(data.margins.workbookTarget * 100)}% · 2027 plan target{" "}
-            {Math.round(data.margins.planTarget * 100)}% GM · {data.margins.jobsCompleted} jobs
+            2027 operating plan target {Math.round(data.margins.planTarget * 100)}% GM · {data.margins.jobsCompleted} jobs
           </p>
         </article>
         <article className="lead-card">
@@ -254,7 +263,7 @@ export default function LeadershipPage() {
             <i
               key={bucket.label}
               style={{
-                width: `${arTotal ? (bucket.value / arTotal) * 100 : 0}%`,
+                width: `${arTotal && bucket.value ? (bucket.value / arTotal) * 100 : 0}%`,
                 background: bucket.color,
               }}
             />
@@ -264,7 +273,7 @@ export default function LeadershipPage() {
           {buckets.map((bucket) => (
             <div key={bucket.label}>
               <span>{bucket.label} days</span>
-              <strong>{money(bucket.value)}</strong>
+              <strong>{bucket.value == null ? "No data yet" : money(bucket.value)}</strong>
             </div>
           ))}
         </div>
@@ -281,7 +290,7 @@ export default function LeadershipPage() {
           </div>
           <div>
             <span>DSO</span>
-            <strong>{data.ar.dso ?? "—"} days</strong>
+            <strong>{data.ar.dso == null ? "No data yet" : `${data.ar.dso} days`}</strong>
           </div>
         </div>
       </section>

@@ -1,15 +1,26 @@
 import { etDateString } from "./dates";
 import { stoplightFor, thresholdById } from "./kpi";
+import { GROSS_MARGIN_TARGET, LEADERSHIP_THRESHOLDS } from "./leadership-kpi";
 import { leadershipLocked } from "./leadership-auth";
-import { currentScorecardWeek, q1ToDateRange, q1Weeks } from "./q1-calendar";
+import { q1ToDateRange, q1Weeks } from "./q1-calendar";
 import { fetchLiveArAging } from "./q1-jobtread";
 import { sampleWorkbookOverlay } from "./q1-sample";
-import { buildPublicQ1Scorecard, getWorkbookSnapshot } from "./q1-scorecard";
+import { buildPublicQ1Scorecard } from "./q1-scorecard";
 import type { CashForecastWeek, LeadershipPayload, WeeklyScorecardRow } from "./q1-types";
+import { isDemoMode } from "./runtime";
+import { loadScorecardWorkbook, storeStatus } from "./scorecard-store";
 import { qtdFromWeeks, type WorkbookScorecard } from "./workbook";
 
 function round(value: number | null): number | null {
   return value == null ? null : Math.round(value);
+}
+
+function leadershipThreshold(workbook: WorkbookScorecard, id: string) {
+  return (
+    workbook.thresholds.find((item) => item.id === id) ??
+    LEADERSHIP_THRESHOLDS.find((item) => item.id === id) ??
+    thresholdById(workbook.thresholds, "weeklyLeads")
+  );
 }
 
 function buildForecast(workbook: WorkbookScorecard): LeadershipPayload["forecast"] {
@@ -77,9 +88,18 @@ function scorecardRows(workbook: WorkbookScorecard, weeksElapsed: number): Weekl
     "gmActual",
   ];
   return ids.map((id) => {
-    const threshold = thresholdById(workbook.thresholds, id === "cashOnHand" || id === "avgDailyExpense" ? "cashRunway" : id);
+    const threshold = leadershipThreshold(
+      workbook,
+      id === "cashOnHand" || id === "avgDailyExpense" ? "cashRunway" : id === "gmActual" ? "gmActual" : id,
+    );
     const values = workbook.weeks[id] ?? Array(13).fill(null);
-    const qtd = qtdFromWeeks(values, weeksElapsed, id === "hoursPct" || id === "cashOnHand" || id === "avgDailyExpense" || id === "cashRunway" || id === "gmActual" ? "last" : "sum");
+    const qtd = qtdFromWeeks(
+      values,
+      weeksElapsed,
+      id === "hoursPct" || id === "cashOnHand" || id === "avgDailyExpense" || id === "cashRunway" || id === "gmActual"
+        ? "last"
+        : "sum",
+    );
     return {
       id,
       section: threshold.section,
@@ -103,35 +123,34 @@ function scorecardRows(workbook: WorkbookScorecard, weeksElapsed: number): Weekl
               : threshold.format,
       values,
       qtd,
-      tone: stoplightFor(qtd, thresholdById(workbook.thresholds, id === "gmActual" ? "gmActual" : id === "cashRunway" ? "cashRunway" : threshold.id)),
+      tone: stoplightFor(qtd, leadershipThreshold(workbook, id === "gmActual" ? "gmActual" : id === "cashRunway" ? "cashRunway" : threshold.id)),
     };
   });
 }
 
-export async function buildLeadershipPayload(now = new Date()): Promise<LeadershipPayload> {
-  const publicPayload = await buildPublicQ1Scorecard({ now });
-  const raw = getWorkbookSnapshot();
+export async function buildLeadershipPayload(now = new Date(), demoRequest = false): Promise<LeadershipPayload> {
+  const demo = isDemoMode(demoRequest);
+  const publicPayload = await buildPublicQ1Scorecard({ now, demo });
+  const loaded = await loadScorecardWorkbook();
+  const workbook = demo ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
   const grantKey = process.env.JOBTREAD_GRANT_KEY?.trim();
-  const workbook = raw.filledWeekCells > 0 ? raw : sampleWorkbookOverlay(raw);
-  const usingSampleFinance = raw.cashOnHand == null && raw.forecast.startingCash == null;
-  const financeBook = usingSampleFinance ? sampleWorkbookOverlay(raw) : workbook;
   const qtd = q1ToDateRange(now);
-  const week = currentScorecardWeek(now);
+  const storage = storeStatus();
 
-  let ar = financeBook.ar;
+  let ar = workbook.ar;
   let arLive = false;
-  if (grantKey) {
+  if (grantKey && !demo) {
     try {
       ar = await fetchLiveArAging(grantKey, etDateString(now));
       arLive = true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
-      console.error("Live AR aging failed; using workbook/sample.", message);
+      console.error("Live AR aging failed; showing workbook or empty AR.", message);
     }
   }
 
-  const cashOnHand = financeBook.cashOnHand;
-  const avgDailyExpense = financeBook.avgDailyExpense;
+  const cashOnHand = workbook.cashOnHand;
+  const avgDailyExpense = workbook.avgDailyExpense;
   const cashRunwayDays =
     cashOnHand != null && avgDailyExpense ? cashOnHand / avgDailyExpense : null;
   const arTotal =
@@ -140,36 +159,39 @@ export async function buildLeadershipPayload(now = new Date()): Promise<Leadersh
       : (ar.current ?? 0) + (ar.d31 ?? 0) + (ar.d61 ?? 0) + (ar.d90 ?? 0);
   const over30 =
     arTotal && arTotal > 0 ? ((ar.d31 ?? 0) + (ar.d61 ?? 0) + (ar.d90 ?? 0)) / arTotal : null;
-  const billedQtd = publicPayload.cards.find((card) => card.id === "productionBilled")?.qtdValue ?? 0;
-  const depositQtd = publicPayload.cards.find((card) => card.id === "depositBilled")?.qtdValue ?? 0;
+  const billedQtd = publicPayload.cards.find((card) => card.id === "productionBilled")?.qtdValue;
+  const depositQtd = publicPayload.cards.find((card) => card.id === "depositBilled")?.qtdValue;
+  const billed = billedQtd != null || depositQtd != null ? (billedQtd ?? 0) + (depositQtd ?? 0) : null;
   const days = Math.max(1, Math.round((Date.parse(`${qtd.end}T00:00:00Z`) - Date.parse(`${qtd.start}T00:00:00Z`)) / 86400000) + 1);
-  const avgDailyBilled = (billedQtd + depositQtd) / days;
-  const dso = arTotal != null && avgDailyBilled > 0 ? arTotal / avgDailyBilled : null;
-  const estimatedGm = financeBook.margins.estimatedGm;
-  const actualGm = financeBook.margins.actualGm;
+  const avgDailyBilled = billed != null ? billed / days : null;
+  const dso = arTotal != null && avgDailyBilled ? arTotal / avgDailyBilled : null;
+  const estimatedGm = workbook.margins.estimatedGm;
+  const actualGm = workbook.margins.actualGm;
   const locked = leadershipLocked();
+  const gmThreshold = { ...leadershipThreshold(workbook, "gmActual"), greenAt: GROSS_MARGIN_TARGET, weeklyTarget: GROSS_MARGIN_TARGET };
 
   return {
-    mode: publicPayload.mode === "live" && arLive ? "live" : publicPayload.mode === "sample" ? "sample" : "mixed",
-    statusLabel: publicPayload.statusLabel,
+    mode: demo ? "sample" : publicPayload.mode === "live" && arLive ? "live" : publicPayload.mode,
+    statusLabel: demo ? "Demo Data — local only" : publicPayload.statusLabel,
     generatedAt: now.toISOString(),
     unlockedPreview: !locked,
-    lockBanner: locked ? null : "Set LEADERSHIP_ACCESS_KEY to lock in production",
+    lockBanner: locked ? null : "Local preview only. Set LEADERSHIP_ACCESS_KEY before deploying.",
+    storageNote: storage.durable ? null : storage.setup,
+    uploadEnabled: storage.durable || demo,
     cashOnHand,
     avgDailyExpense,
     cashRunwayDays: cashRunwayDays == null ? null : Math.round(cashRunwayDays),
-    cashRunwayTone: stoplightFor(cashRunwayDays, thresholdById(financeBook.thresholds, "cashRunway")),
-    forecast: buildForecast(financeBook),
+    cashRunwayTone: stoplightFor(cashRunwayDays, leadershipThreshold(workbook, "cashRunway")),
+    forecast: buildForecast(workbook),
     margins: {
       estimatedGm,
       actualGm,
       variancePts: actualGm != null && estimatedGm != null ? actualGm - estimatedGm : null,
-      gmTone: stoplightFor(actualGm, thresholdById(financeBook.thresholds, "gmActual")),
-      planTarget: 0.42,
-      workbookTarget: 0.45,
-      netProfitMargin: financeBook.netProfitMargin,
-      netTone: stoplightFor(financeBook.netProfitMargin, thresholdById(financeBook.thresholds, "netMargin")),
-      jobsCompleted: financeBook.margins.jobsCompleted,
+      gmTone: stoplightFor(actualGm, gmThreshold),
+      planTarget: GROSS_MARGIN_TARGET,
+      netProfitMargin: workbook.netProfitMargin,
+      netTone: stoplightFor(workbook.netProfitMargin, leadershipThreshold(workbook, "netMargin")),
+      jobsCompleted: workbook.margins.jobsCompleted,
     },
     ar: {
       current: ar.current,
@@ -178,16 +200,12 @@ export async function buildLeadershipPayload(now = new Date()): Promise<Leadersh
       d90: ar.d90,
       total: arTotal,
       over30Pct: over30,
-      over30Tone: stoplightFor(over30, thresholdById(financeBook.thresholds, "arOver30")),
+      over30Tone: stoplightFor(over30, leadershipThreshold(workbook, "arOver30")),
       dso: dso == null ? null : Math.round(dso),
     },
     weeks: q1Weeks().map((item) => ({ index: item.index, ending: item.end, label: item.label })),
-    scorecard: scorecardRows(financeBook, qtd.weeksElapsed),
+    scorecard: scorecardRows(workbook, qtd.weeksElapsed),
     publicCards: publicPayload.cards,
-    thresholds: financeBook.thresholds,
+    thresholds: [...publicPayload.cards.map((card) => thresholdById(workbook.thresholds, card.id)), ...LEADERSHIP_THRESHOLDS],
   };
-}
-
-export function currentLeadershipWeekLabel(now = new Date()): string {
-  return currentScorecardWeek(now).label;
 }

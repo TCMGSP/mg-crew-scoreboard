@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { leadershipAuthorized, unauthorized } from "@/lib/leadership-auth";
 import { buildLeadershipPayload } from "@/lib/leadership";
-import { setUploadedWorkbook } from "@/lib/q1-scorecard";
+import { clearScorecardCache } from "@/lib/q1-scorecard";
+import { isDemoMode } from "@/lib/runtime";
+import { saveDurableWorkbook, setDemoWorkbook, storeStatus } from "@/lib/scorecard-store";
 import { parseScorecardWorkbook } from "@/lib/workbook";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   if (!(await leadershipAuthorized())) return unauthorized();
+  const status = storeStatus();
+  const demo = isDemoMode(request.nextUrl.searchParams.get("demo") === "1");
+  if (!status.durable && !demo) {
+    return NextResponse.json({ error: status.setup }, { status: 503 });
+  }
   const form = await request.formData();
   const file = form.get("file");
   if (!(file instanceof File)) {
@@ -22,8 +29,13 @@ export async function POST(request: NextRequest) {
   }
   try {
     const parsed = parseScorecardWorkbook(buf);
-    setUploadedWorkbook(parsed);
-    const payload = await buildLeadershipPayload();
+    if (status.durable) {
+      await saveDurableWorkbook(parsed);
+    } else if (demo) {
+      setDemoWorkbook(parsed);
+    }
+    clearScorecardCache();
+    const payload = await buildLeadershipPayload(new Date(), demo);
     return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to parse workbook";

@@ -14,7 +14,7 @@ function KpiTile({ card }: { card: KpiCard }) {
     <article className={`q1-card tone-border-${card.weekTone}`}>
       <div className="q1-card-top">
         <div className="metric-label">{card.name}</div>
-        <span className={`stoplight ${card.weekTone}`}>{card.weekTone}</span>
+        <span className={`stoplight ${card.weekTone}`}>{card.weekValue == null ? "no data" : card.weekTone}</span>
       </div>
       <div className={`q1-value ${toneClass(card.weekTone)}`}>{formatKpi(card.weekValue, card.format)}</div>
       <div className="bar" aria-hidden="true">
@@ -59,9 +59,12 @@ export function Q1ScorecardPage({ data }: { data: PublicQ1Payload }) {
           {(["green", "yellow", "red"] as const).map((tone) => (
             <span key={tone}>
               <i className={`dot ${tone}`} />
-              {data.cards.filter((card) => card.weekTone === tone).length} {tone}
+              {data.cards.filter((card) => card.weekValue != null && card.weekTone === tone).length} {tone}
             </span>
           ))}
+          <span>
+            {data.cards.filter((card) => card.weekValue == null).length} no data
+          </span>
         </div>
       </div>
       <div className="q1-grid">

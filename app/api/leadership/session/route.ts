@@ -5,6 +5,7 @@ import {
   leadershipAuthorized,
   leadershipKey,
   leadershipLocked,
+  leadershipMissingKeyOnDeploy,
   passcodeMatches,
 } from "@/lib/leadership-auth";
 
@@ -16,13 +17,20 @@ export async function GET() {
   return NextResponse.json({
     locked,
     authorized,
-    previewBanner: locked ? null : "Set LEADERSHIP_ACCESS_KEY to lock in production",
+    missingKeyOnDeploy: leadershipMissingKeyOnDeploy(),
+    previewBanner: authorized && !locked ? "Local preview only. Set LEADERSHIP_ACCESS_KEY before deploying." : null,
   });
 }
 
 export async function POST(request: NextRequest) {
   const secret = leadershipKey();
   if (!secret) {
+    if (leadershipMissingKeyOnDeploy()) {
+      return NextResponse.json(
+        { error: "LEADERSHIP_ACCESS_KEY is required on deployed environments" },
+        { status: 401 },
+      );
+    }
     return NextResponse.json({ ok: true, locked: false });
   }
   const body = (await request.json().catch(() => ({}))) as { passcode?: string };

@@ -28,10 +28,6 @@ export const DEFAULT_THRESHOLDS: KpiThreshold[] = [
   { id: "productionBilled", section: "Finance", name: "Production Revenue Billed", betterIf: "higher", greenAt: 83200, redAt: 69000, format: "money", weeklyTarget: 83200 },
   { id: "depositBilled", section: "Finance", name: "Deposit Revenue Billed", betterIf: "higher", greenAt: 18800, redAt: 12500, format: "money", weeklyTarget: 18800 },
   { id: "collected", section: "Finance", name: "Revenue Collected", betterIf: "higher", greenAt: 85000, redAt: 69000, format: "money", weeklyTarget: 85000 },
-  { id: "cashRunway", section: "Finance", name: "Cash Runway (days)", betterIf: "higher", greenAt: 90, redAt: 45, format: "days", weeklyTarget: 90 },
-  { id: "arOver30", section: "Finance", name: "AR – % Over 30 Days", betterIf: "lower", greenAt: 0.1, redAt: 0.2, format: "percent", weeklyTarget: 0.1 },
-  { id: "gmActual", section: "Finance", name: "Gross Margin % – Actual", betterIf: "higher", greenAt: 0.45, redAt: null, format: "percent", weeklyTarget: 0.45 },
-  { id: "netMargin", section: "Finance", name: "Net Profit Margin", betterIf: "higher", greenAt: 0.15, redAt: 0.1, format: "percent", weeklyTarget: 0.15 },
 ];
 
 export function thresholdById(
@@ -69,7 +65,7 @@ export function gaugePercent(value: number | null, target: number | null, better
 }
 
 export function formatKpi(value: number | null, format: KpiFormat): string {
-  if (value == null || !Number.isFinite(value)) return "—";
+  if (value == null || !Number.isFinite(value)) return "No data yet";
   if (format === "money") {
     return new Intl.NumberFormat("en-US", {
       style: "currency",

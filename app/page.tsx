@@ -223,7 +223,11 @@ export default function ScoreboardPage() {
   const load = useCallback(async (manual = false) => {
     try {
       if (manual) setRefreshing(true);
-      const suffix = manual ? "?refresh=1" : "";
+      const demo = new URLSearchParams(window.location.search).get("demo") === "1";
+      const params = new URLSearchParams();
+      if (manual) params.set("refresh", "1");
+      if (demo) params.set("demo", "1");
+      const suffix = params.toString() ? `?${params.toString()}` : "";
       const [response, q1Response] = await Promise.all([
         fetch(`/api/scoreboard${suffix}`, { cache: "no-store" }),
         fetch(`/api/q1-scorecard${suffix}`, { cache: "no-store" }),
@@ -341,7 +345,9 @@ export default function ScoreboardPage() {
           <div className="status-row">
             <span
               className={`pill ${
-                (page === 3 ? q1?.mode : data.mode) === "sample" ? "sample" : "live"
+                (page === 3 ? q1?.mode : data.mode) === "sample" || (page === 3 && q1?.mode === "empty")
+                  ? "sample"
+                  : "live"
               }`}
             >
               {page === 3 ? q1?.statusLabel ?? data.statusLabel : data.statusLabel}

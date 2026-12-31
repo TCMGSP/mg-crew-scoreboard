@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { isDeployedEnvironment } from "./runtime";
 
 export const LEADERSHIP_COOKIE = "mg_leadership_session";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -10,7 +11,11 @@ export function leadershipKey(): string | null {
 }
 
 export function leadershipLocked(): boolean {
-  return Boolean(leadershipKey());
+  return isDeployedEnvironment() || Boolean(leadershipKey());
+}
+
+export function leadershipMissingKeyOnDeploy(): boolean {
+  return isDeployedEnvironment() && !leadershipKey();
 }
 
 function sign(payload: string, secret: string): string {
@@ -45,7 +50,7 @@ export function passcodeMatches(input: string, secret: string): boolean {
 
 export async function leadershipAuthorized(): Promise<boolean> {
   const secret = leadershipKey();
-  if (!secret) return true;
+  if (!secret) return !isDeployedEnvironment();
   const jar = await cookies();
   return sessionIsValid(jar.get(LEADERSHIP_COOKIE)?.value, secret);
 }
