@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Q1ScorecardPage } from "@/app/components/Q1ScorecardPage";
 import { formatClock, formatMoney, formatUpdatedAt } from "@/lib/dates";
+import type { PublicQ1Payload } from "@/lib/q1-types";
 import type {
   CrewScore,
   PeriodMetrics,
@@ -12,9 +14,9 @@ import type {
 } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
-const ROTATE_MS = 30 * 1000;
+const ROTATE_MS = 25 * 1000;
 
-type PageId = 1 | 2;
+type PageId = 1 | 2 | 3;
 
 function HoursBlock({ metrics }: { metrics: PeriodMetrics }) {
   const budgetWidth =
@@ -209,6 +211,7 @@ function InvoiceCard({
 
 export default function ScoreboardPage() {
   const [data, setData] = useState<ScoreboardPayload | null>(null);
+  const [q1, setQ1] = useState<PublicQ1Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clock, setClock] = useState(() => formatClock());
   const [refreshing, setRefreshing] = useState(false);
@@ -220,12 +223,17 @@ export default function ScoreboardPage() {
   const load = useCallback(async (manual = false) => {
     try {
       if (manual) setRefreshing(true);
-      const response = await fetch(`/api/scoreboard${manual ? "?refresh=1" : ""}`, {
-        cache: "no-store",
-      });
+      const suffix = manual ? "?refresh=1" : "";
+      const [response, q1Response] = await Promise.all([
+        fetch(`/api/scoreboard${suffix}`, { cache: "no-store" }),
+        fetch(`/api/q1-scorecard${suffix}`, { cache: "no-store" }),
+      ]);
       if (!response.ok) throw new Error("Scoreboard request failed");
       const payload = (await response.json()) as ScoreboardPayload;
       setData(payload);
+      if (q1Response.ok) {
+        setQ1((await q1Response.json()) as PublicQ1Payload);
+      }
       setError(null);
     } catch {
       setError("Unable to refresh scoreboard data.");
@@ -260,7 +268,7 @@ export default function ScoreboardPage() {
       const elapsed = Date.now() - rotateStartedAt;
       setProgress(Math.min(1, elapsed / ROTATE_MS));
       if (elapsed >= ROTATE_MS) {
-        setPage((current) => (current === 1 ? 2 : 1));
+        setPage((current) => (current === 1 ? 2 : current === 2 ? 3 : 1));
         setRotateStartedAt(Date.now());
         setProgress(0);
       }
@@ -289,7 +297,9 @@ export default function ScoreboardPage() {
           <h1>
             {page === 1
               ? "Modern Grounds — Crew Scoreboard"
-              : "Modern Grounds — Sales & Invoicing"}
+              : page === 2
+                ? "Modern Grounds — Sales & Invoicing"
+                : "Modern Grounds — Q1 2027 Scorecard"}
           </h1>
           <div className="page-nav">
             <button
@@ -303,6 +313,12 @@ export default function ScoreboardPage() {
               onClick={() => goToPage(2)}
             >
               2 · Sales & Invoicing
+            </button>
+            <button
+              className={`page-pill ${page === 3 ? "active" : ""}`}
+              onClick={() => goToPage(3)}
+            >
+              3 · Q1 Scorecard
             </button>
             <button
               className="pause-toggle"
@@ -323,8 +339,12 @@ export default function ScoreboardPage() {
           <div className="clock">{clock.time}</div>
           <div className="date-line">{clock.date}</div>
           <div className="status-row">
-            <span className={`pill ${data.mode === "live" ? "live" : "sample"}`}>
-              {data.statusLabel}
+            <span
+              className={`pill ${
+                (page === 3 ? q1?.mode : data.mode) === "sample" ? "sample" : "live"
+              }`}
+            >
+              {page === 3 ? q1?.statusLabel ?? data.statusLabel : data.statusLabel}
             </span>
           </div>
           <div className="status-row">
@@ -336,7 +356,7 @@ export default function ScoreboardPage() {
         </div>
       </header>
 
-      <div className={`page-stage ${page === 1 ? "show-crew" : "show-sales"}`}>
+      <div className={`page-stage ${page === 1 ? "show-crew" : page === 2 ? "show-sales" : "show-q1"}`}>
         <section className={`page-panel crew-page ${page === 1 ? "active" : ""}`}>
           <section className="crews">
             {data.crews.map((crew) => (
@@ -377,6 +397,14 @@ export default function ScoreboardPage() {
               bucket={data.sales.invoicedYtd}
             />
           </section>
+        </section>
+
+        <section className={`page-panel q1-panel ${page === 3 ? "active" : ""}`}>
+          {q1 ? (
+            <Q1ScorecardPage data={q1} />
+          ) : (
+            <div className="loading">Loading Q1 scorecard…</div>
+          )}
         </section>
       </div>
     </main>
