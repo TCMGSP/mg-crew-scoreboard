@@ -553,6 +553,7 @@ h1 {
   display: grid;
   gap: 8px;
   min-height: 0;
+  align-content: start;
 }
 
 .q1-cards.count-7 {
