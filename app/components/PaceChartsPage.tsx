@@ -4,10 +4,10 @@ import { formatKpi } from "@/lib/kpi";
 import type { PublicQ1Payload } from "@/lib/q1-types";
 
 const TONE_FILL: Record<string, string> = {
-  green: "#3DDC84",
-  yellow: "#F0B429",
-  red: "#FF6B5A",
-  neutral: "#9FAC9A",
+  green: "#00E676",
+  yellow: "#FFD600",
+  red: "#FF3B30",
+  neutral: "#94A3B8",
 };
 
 function toneClass(tone: string): string {
@@ -38,8 +38,8 @@ function WeeklyBars({ data }: { data: PublicQ1Payload }) {
         const yy = y(value);
         return (
           <g key={tick}>
-            <line x1={pad.left} x2={width - pad.right} y1={yy} y2={yy} stroke="#4d5648" strokeWidth="1" />
-            <text x={pad.left - 8} y={yy + 4} textAnchor="end" fill="#CFCCBD" fontSize="12">
+            <line x1={pad.left} x2={width - pad.right} y1={yy} y2={yy} stroke="#64748B" strokeWidth="1" />
+            <text x={pad.left - 8} y={yy + 4} textAnchor="end" fill="#CBD5E1" fontSize="12">
               ${Math.round(value / 1000)}K
             </text>
           </g>
@@ -65,7 +65,7 @@ function WeeklyBars({ data }: { data: PublicQ1Payload }) {
             <text x={x + barW / 2} y={height - 26} textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="700">
               {week.label}
             </text>
-            <text x={x + barW / 2} y={height - 10} textAnchor="middle" fill="#CFCCBD" fontSize="10">
+            <text x={x + barW / 2} y={height - 10} textAnchor="middle" fill="#CBD5E1" fontSize="10">
               {index === 0 ? "Jan 4–10" : index === 12 ? "Mar 29–Apr 4" : ""}
             </text>
           </g>
@@ -76,11 +76,11 @@ function WeeklyBars({ data }: { data: PublicQ1Payload }) {
         x2={width - pad.right}
         y1={targetY}
         y2={targetY}
-        stroke="#CFCCBD"
-        strokeWidth="2"
+        stroke="#38BDF8"
+        strokeWidth="2.5"
         strokeDasharray="8 6"
       />
-      <text x={width - pad.right} y={targetY - 8} textAnchor="end" fill="#CFCCBD" fontSize="13" fontWeight="700">
+      <text x={width - pad.right} y={targetY - 8} textAnchor="end" fill="#38BDF8" fontSize="13" fontWeight="700">
         Target $83.2K/wk
       </text>
     </svg>
@@ -114,23 +114,23 @@ function CumulativeChart({ data }: { data: PublicQ1Payload }) {
 
   return (
     <svg className="pace-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Cumulative Q1 production pace">
-      <line x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} stroke="#4d5648" />
-      <line x1={pad.left} x2={pad.left} y1={pad.top} y2={y(0)} stroke="#4d5648" />
-      <text x={pad.left - 8} y={y(goal) + 4} textAnchor="end" fill="#CFCCBD" fontSize="12">
+      <line x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} stroke="#64748B" />
+      <line x1={pad.left} x2={pad.left} y1={pad.top} y2={y(0)} stroke="#64748B" />
+      <text x={pad.left - 8} y={y(goal) + 4} textAnchor="end" fill="#CBD5E1" fontSize="12">
         $1.05M
       </text>
-      <text x={pad.left - 8} y={y(0) + 4} textAnchor="end" fill="#CFCCBD" fontSize="12">
+      <text x={pad.left - 8} y={y(0) + 4} textAnchor="end" fill="#CBD5E1" fontSize="12">
         $0
       </text>
-      <path d={targetPath} fill="none" stroke="#CFCCBD" strokeWidth="2" strokeDasharray="7 6" />
-      {seen ? <path d={areaPath} fill="rgba(61, 220, 132, 0.22)" /> : null}
+      <path d={targetPath} fill="none" stroke="#38BDF8" strokeWidth="2.5" strokeDasharray="7 6" />
+      {seen ? <path d={areaPath} fill="rgba(0, 230, 118, 0.28)" /> : null}
       {seen ? <path d={actualPath} fill="none" stroke={TONE_FILL[data.pace.paceTone]} strokeWidth="3" /> : null}
       {[1, 4, 7, 10, 13].map((week) => (
-        <text key={week} x={x(week)} y={height - 12} textAnchor="middle" fill="#CFCCBD" fontSize="12">
+        <text key={week} x={x(week)} y={height - 12} textAnchor="middle" fill="#CBD5E1" fontSize="12">
           W{week}
         </text>
       ))}
-      <text x={x(13)} y={y(goal) - 8} textAnchor="end" fill="#CFCCBD" fontSize="12">
+      <text x={x(13)} y={y(goal) - 8} textAnchor="end" fill="#38BDF8" fontSize="12">
         Q1 target
       </text>
     </svg>
@@ -161,7 +161,7 @@ function PaceGauge({
         <span className={`stoplight ${tone}`}>{value == null ? "no data" : tone}</span>
       </div>
       <svg viewBox="0 0 140 86" className="gauge-svg" aria-hidden="true">
-        <path d="M 16 74 A 54 54 0 0 1 124 74" fill="none" stroke="#242824" strokeWidth="12" strokeLinecap="round" />
+        <path d="M 16 74 A 54 54 0 0 1 124 74" fill="none" stroke="#64748B" strokeWidth="12" strokeLinecap="round" />
         <path
           d="M 16 74 A 54 54 0 0 1 124 74"
           fill="none"

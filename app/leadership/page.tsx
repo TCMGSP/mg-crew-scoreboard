@@ -117,10 +117,10 @@ export default function LeadershipPage() {
 
   const arTotal = data.ar.total ?? 0;
   const buckets = [
-    { label: "0–30", value: data.ar.current, color: "#3ee08a" },
-    { label: "31–60", value: data.ar.d31, color: "#f0b429" },
-    { label: "61–90", value: data.ar.d61, color: "#ff9f43" },
-    { label: "90+", value: data.ar.d90, color: "#ff5d5d" },
+    { label: "0–30", value: data.ar.current, color: "#00E676" },
+    { label: "31–60", value: data.ar.d31, color: "#FFD600" },
+    { label: "61–90", value: data.ar.d61, color: "#F59E0B" },
+    { label: "90+", value: data.ar.d90, color: "#FF3B30" },
   ];
 
   return (
@@ -181,7 +181,10 @@ export default function LeadershipPage() {
         <div className="forecast-chart">
           {data.forecast.weeks.map((week) => (
             <div key={week.weekEnding} className="forecast-col">
-              <i style={{ height: `${Math.max(8, ((week.endingCash ?? 0) / maxEnding) * 100)}%` }} />
+              <i
+                className={week.endingCash == null ? "empty" : undefined}
+                style={{ height: `${Math.max(8, ((week.endingCash ?? 0) / maxEnding) * 100)}%` }}
+              />
               <span>{week.weekEnding.slice(5)}</span>
             </div>
           ))}
