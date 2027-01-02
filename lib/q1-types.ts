@@ -21,6 +21,22 @@ export interface KpiCard {
   helper?: string;
 }
 
+export interface CrewOpsScore {
+  id: string;
+  name: string;
+  members: string;
+  sfLaid: number | null;
+  hoursPct: number | null;
+  hoursActual: number | null;
+  hoursBudget: number | null;
+  callbacks: number | null;
+  jobsScheduled: number | null;
+  jobsOnTime: number | null;
+  sfTone: Stoplight;
+  hoursTone: Stoplight;
+  callbackTone: Stoplight;
+}
+
 export interface PublicQ1Payload {
   mode: DataMode;
   statusLabel: string;
@@ -33,6 +49,7 @@ export interface PublicQ1Payload {
   salesMix: { commercial: number; residential: number };
   annualPace: number;
   cards: KpiCard[];
+  crews: CrewOpsScore[];
   sources: {
     leads: MetricSource;
     sales: MetricSource;

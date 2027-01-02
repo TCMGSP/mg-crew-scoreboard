@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CrewOpsPage } from "@/app/components/CrewOpsPage";
 import { Q1ScorecardPage } from "@/app/components/Q1ScorecardPage";
 import { formatClock, formatMoney, formatUpdatedAt } from "@/lib/dates";
 import type { PublicQ1Payload } from "@/lib/q1-types";
@@ -285,12 +286,12 @@ export default function ScoreboardPage() {
     [data],
   );
 
-  if (!data && !error) {
-    return <div className="loading">Loading crew scoreboard…</div>;
+  if ((!data || !q1) && !error) {
+    return <div className="loading">Loading scoreboard…</div>;
   }
 
-  if (!data) {
-    return <div className="error">{error}</div>;
+  if (!data || !q1) {
+    return <div className="error">{error ?? "Unable to refresh scoreboard data."}</div>;
   }
 
   return (
@@ -300,29 +301,29 @@ export default function ScoreboardPage() {
           <p className="eyebrow">MODERN GROUNDS LLC</p>
           <h1>
             {page === 1
-              ? "Modern Grounds — Crew Scoreboard"
+              ? "Modern Grounds · Scorecard"
               : page === 2
-                ? "Modern Grounds — Sales & Invoicing"
-                : "Modern Grounds — Q1 2027 Scorecard"}
+                ? "Modern Grounds · Crew Scoreboard"
+                : "Modern Grounds · Sales & Invoicing"}
           </h1>
           <div className="page-nav">
             <button
               className={`page-pill ${page === 1 ? "active" : ""}`}
               onClick={() => goToPage(1)}
             >
-              1 · Crew Scoreboard
+              1 · Scorecard
             </button>
             <button
               className={`page-pill ${page === 2 ? "active" : ""}`}
               onClick={() => goToPage(2)}
             >
-              2 · Sales & Invoicing
+              2 · Crew Scoreboard
             </button>
             <button
               className={`page-pill ${page === 3 ? "active" : ""}`}
               onClick={() => goToPage(3)}
             >
-              3 · Q1 Scorecard
+              3 · Sales & Invoicing
             </button>
             <button
               className="pause-toggle"
@@ -345,12 +346,12 @@ export default function ScoreboardPage() {
           <div className="status-row">
             <span
               className={`pill ${
-                (page === 3 ? q1?.mode : data.mode) === "sample" || (page === 3 && q1?.mode === "empty")
+                (page === 3 ? data.mode : q1?.mode) === "sample" || (page !== 3 && q1?.mode === "empty")
                   ? "sample"
                   : "live"
               }`}
             >
-              {page === 3 ? q1?.statusLabel ?? data.statusLabel : data.statusLabel}
+              {page === 3 ? data.statusLabel : q1?.statusLabel ?? data.statusLabel}
             </span>
           </div>
           <div className="status-row">
@@ -362,25 +363,16 @@ export default function ScoreboardPage() {
         </div>
       </header>
 
-      <div className={`page-stage ${page === 1 ? "show-crew" : page === 2 ? "show-sales" : "show-q1"}`}>
-        <section className={`page-panel crew-page ${page === 1 ? "active" : ""}`}>
-          <section className="crews">
-            {data.crews.map((crew) => (
-              <CrewCard
-                key={crew.id}
-                crew={crew}
-                weekLabel={data.weekLabel}
-                monthLabel={data.monthLabel}
-              />
-            ))}
-          </section>
-          <footer className="footer">
-            <TeamBar label="TEAM WEEK" summary={data.teamWeek} />
-            <TeamBar label="TEAM MTD" summary={data.teamMonth} />
-          </footer>
+      <div className={`page-stage ${page === 1 ? "show-q1" : page === 2 ? "show-crew" : "show-sales"}`}>
+        <section className={`page-panel q1-panel ${page === 1 ? "active" : ""}`}>
+          {q1 ? <Q1ScorecardPage data={q1} /> : <div className="loading">Loading scorecard…</div>}
         </section>
 
-        <section className={`page-panel sales-page ${page === 2 ? "active" : ""}`}>
+        <section className={`page-panel crew-page ${page === 2 ? "active" : ""}`}>
+          {q1 ? <CrewOpsPage data={q1} /> : <div className="loading">Loading crew scoreboard…</div>}
+        </section>
+
+        <section className={`page-panel sales-page ${page === 3 ? "active" : ""}`}>
           <section className="crews">
             {data.sales.salespeople.map((person) => (
               <SalespersonCard
@@ -403,14 +395,6 @@ export default function ScoreboardPage() {
               bucket={data.sales.invoicedYtd}
             />
           </section>
-        </section>
-
-        <section className={`page-panel q1-panel ${page === 3 ? "active" : ""}`}>
-          {q1 ? (
-            <Q1ScorecardPage data={q1} />
-          ) : (
-            <div className="loading">Loading Q1 scorecard…</div>
-          )}
         </section>
       </div>
     </main>

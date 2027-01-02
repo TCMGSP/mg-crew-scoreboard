@@ -5,11 +5,15 @@ import {
   type ScheduleTask,
 } from "./budget";
 import {
+  CREW_TASK_TYPE_IDS,
   EMPLOYEE_OUT_TASK_TYPE_ID,
   INSTALL_TASK_TYPE_IDS,
   JOB_ISSUE_TASK_TYPE_ID,
   isSubInstallTask,
+  matchCrewFromText,
 } from "./crews";
+import { isTaskOnSchedule } from "./metrics";
+import type { CrewId } from "./types";
 import { etDateString, etDayStartIso, nextDay } from "./dates";
 import { connectionSum, paginateNodes } from "./pave";
 
@@ -19,9 +23,11 @@ export interface LivePeriodMetrics {
   weeklyLeads: number;
   sfSold: number;
   resWon: number;
+  resProposed: number;
   resSent: number;
   resWonCount: number;
   commWon: number;
+  commProposed: number;
   commSent: number;
   commWonCount: number;
   hoursActual: number;
@@ -396,9 +402,11 @@ export async function fetchLivePeriod(
     weeklyLeads: leads,
     sfSold,
     resWon: 0,
+    resProposed: 0,
     resSent: 0,
     resWonCount: 0,
     commWon: 0,
+    commProposed: 0,
     commSent: 0,
     commWonCount: 0,
     hoursActual: hours.actual,
@@ -416,8 +424,15 @@ export async function fetchLivePeriod(
     const sent = sentDate(order);
     const won = approvalDate(order);
     if (order.status !== "draft" && inRange(sent, start, end)) {
-      if (pipeline === "residential") metrics.resSent += 1;
-      if (pipeline === "commercial") metrics.commSent += 1;
+      const proposed = order.price ?? 0;
+      if (pipeline === "residential") {
+        metrics.resSent += 1;
+        metrics.resProposed += proposed;
+      }
+      if (pipeline === "commercial") {
+        metrics.commSent += 1;
+        metrics.commProposed += proposed;
+      }
     }
     if (order.status === "approved" && inRange(won, start, end)) {
       const amount = order.price ?? 0;
@@ -441,7 +456,9 @@ export async function fetchLivePeriod(
   }
 
   metrics.resWon = Math.round(metrics.resWon);
+  metrics.resProposed = Math.round(metrics.resProposed);
   metrics.commWon = Math.round(metrics.commWon);
+  metrics.commProposed = Math.round(metrics.commProposed);
   metrics.productionBilled = Math.round(metrics.productionBilled);
   metrics.depositBilled = Math.round(metrics.depositBilled);
   metrics.collected = Math.round(metrics.collected);
@@ -450,6 +467,172 @@ export async function fetchLivePeriod(
   metrics.hoursActual = Math.round(metrics.hoursActual);
   metrics.hoursBudget = metrics.hoursBudget == null ? null : Math.round(metrics.hoursBudget);
   return metrics;
+}
+
+export interface LiveCrewOps {
+  id: CrewId;
+  hoursActual: number;
+  hoursBudget: number | null;
+  callbacks: number;
+  jobsScheduled: number;
+  jobsOnTime: number;
+}
+
+export async function fetchLiveCrewOps(
+  grantKey: string,
+  start: string,
+  end: string,
+  today: string,
+): Promise<LiveCrewOps[]> {
+  const ids: CrewId[] = ["martin", "temo", "fernando"];
+  const tasks = await paginateNodes<{
+    startDate?: string | null;
+    endDate?: string | null;
+    progress?: number | null;
+    job?: { id?: string | null; name?: string | null } | null;
+    taskType?: { id?: string | null; name?: string | null } | null;
+    name?: string | null;
+  }>(
+    grantKey,
+    "tasks",
+    {
+      where: {
+        and: [
+          [["taskType", "id"], "in", [...INSTALL_TASK_TYPE_IDS, JOB_ISSUE_TASK_TYPE_ID]],
+          ["startDate", "<=", end],
+          ["endDate", ">=", start],
+        ],
+      },
+    },
+    {
+      name: {},
+      startDate: {},
+      endDate: {},
+      progress: {},
+      job: { id: {}, name: {} },
+      taskType: { id: {}, name: {} },
+    },
+  );
+
+  const jobsByCrew: Record<CrewId, Set<string>> = {
+    martin: new Set(),
+    temo: new Set(),
+    fernando: new Set(),
+  };
+  const scheduleByCrew: Record<CrewId, ScheduleTask[]> = {
+    martin: [],
+    temo: [],
+    fernando: [],
+  };
+  const result: Record<CrewId, LiveCrewOps> = {
+    martin: { id: "martin", hoursActual: 0, hoursBudget: null, callbacks: 0, jobsScheduled: 0, jobsOnTime: 0 },
+    temo: { id: "temo", hoursActual: 0, hoursBudget: null, callbacks: 0, jobsScheduled: 0, jobsOnTime: 0 },
+    fernando: { id: "fernando", hoursActual: 0, hoursBudget: null, callbacks: 0, jobsScheduled: 0, jobsOnTime: 0 },
+  };
+
+  for (const task of tasks) {
+    const typeId = task.taskType?.id ?? "";
+    const typeName = task.taskType?.name ?? "";
+    if (isSubInstallTask(typeId, typeName) || typeId === EMPLOYEE_OUT_TASK_TYPE_ID) continue;
+    const crew =
+      CREW_TASK_TYPE_IDS[typeId] ??
+      matchCrewFromText(typeName) ??
+      matchCrewFromText(`${task.name ?? ""} ${task.job?.name ?? ""}`);
+    if (!crew) continue;
+    if (typeId === JOB_ISSUE_TASK_TYPE_ID || /job issue/i.test(typeName)) {
+      result[crew].callbacks += 1;
+      continue;
+    }
+    result[crew].jobsScheduled += 1;
+    if (isTaskOnSchedule({ progress: task.progress, endDate: task.endDate, today })) {
+      result[crew].jobsOnTime += 1;
+    }
+    if (task.job?.id) {
+      jobsByCrew[crew].add(task.job.id);
+      scheduleByCrew[crew].push({
+        jobId: task.job.id,
+        startDate: task.startDate,
+        endDate: task.endDate,
+      });
+    }
+  }
+
+  for (const crew of ids) {
+    const jobIds = [...jobsByCrew[crew]];
+    if (jobIds.length === 0) continue;
+    const items: BudgetCostItem[] = [];
+    for (let i = 0; i < jobIds.length; i += 20) {
+      const chunk = jobIds.slice(i, i + 20);
+      const page = await paginateNodes<{
+        quantity?: number | null;
+        unit?: { name?: string | null } | null;
+        document?: { name?: string | null } | null;
+        job?: { id?: string | null } | null;
+      }>(
+        grantKey,
+        "costItems",
+        {
+          where: {
+            and: [
+              [["job", "id"], "in", chunk],
+              ["name", "like", "Labor - Installation%"],
+              [["document", "type"], "customerOrder"],
+              [["document", "status"], "approved"],
+            ],
+          },
+        },
+        {
+          quantity: {},
+          unit: { name: {} },
+          document: { name: {} },
+          job: { id: {} },
+        },
+      );
+      for (const item of page) {
+        items.push({
+          quantity: item.quantity,
+          unitName: item.unit?.name,
+          documentName: item.document?.name,
+          jobId: item.job?.id,
+        });
+      }
+    }
+    const budgets = laborBudgetHours(items);
+    let budget = 0;
+    let budgetJobs = 0;
+    const scheduleByJob = new Map<string, ScheduleTask[]>();
+    for (const task of scheduleByCrew[crew]) {
+      const list = scheduleByJob.get(task.jobId) ?? [];
+      list.push(task);
+      scheduleByJob.set(task.jobId, list);
+    }
+    for (const jobId of jobIds) {
+      const full = budgets.get(jobId);
+      if (full == null) continue;
+      budget += periodBudgetHours(full, scheduleByJob.get(jobId) ?? [], { start, end });
+      budgetJobs += 1;
+    }
+    let minutes = 0;
+    for (let i = 0; i < jobIds.length; i += 20) {
+      const chunk = jobIds.slice(i, i + 20);
+      minutes += await connectionSum(
+        grantKey,
+        "timeEntries",
+        {
+          and: [
+            [["job", "id"], "in", chunk],
+            ["startedAt", ">=", etDayStartIso(start)],
+            ["startedAt", "<", etDayStartIso(nextDay(end))],
+          ],
+        },
+        "minutes",
+      );
+    }
+    result[crew].hoursActual = Math.round(minutes / 60);
+    result[crew].hoursBudget = budgetJobs > 0 ? Math.round(budget) : null;
+  }
+
+  return ids.map((id) => result[id]);
 }
 
 export async function fetchLiveArAging(grantKey: string, today: string): Promise<LiveArAging> {

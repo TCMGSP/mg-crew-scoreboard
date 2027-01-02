@@ -1,16 +1,18 @@
 :root {
-  --bg: #070b14;
-  --bg-elev: #101826;
-  --bg-card: #121b2b;
-  --bg-metric: #0d1522;
-  --line: #243044;
-  --text: #f4f7fb;
-  --muted: #93a0b5;
-  --green: #3ee08a;
+  --bg: #282B2A;
+  --bg-elev: #383F34;
+  --bg-card: #383F34;
+  --bg-metric: #2f342e;
+  --line: #4d5648;
+  --text: #FFFFFF;
+  --muted: #CFCCBD;
+  --sage: #9FAC9A;
+  --beige: #CFCCBD;
+  --green: #3DDC84;
   --green-dim: #1f8f55;
-  --amber: #f0b429;
-  --red: #ff5d5d;
-  --blue: #4aa3ff;
+  --amber: #F0B429;
+  --red: #FF6B5A;
+  --blue: #9FAC9A;
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
 }
 
@@ -22,10 +24,7 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(62, 224, 138, 0.08), transparent 50%),
-    radial-gradient(900px 400px at 100% 0%, rgba(74, 163, 255, 0.08), transparent 46%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
@@ -63,9 +62,9 @@ button {
 }
 
 .page-pill.active {
-  color: #07110b;
-  background: var(--green);
-  border-color: var(--green);
+  color: #282B2A;
+  background: var(--sage);
+  border-color: var(--sage);
 }
 
 .pause-toggle:hover,
@@ -87,7 +86,7 @@ button {
 .rotate-track > i {
   display: block;
   height: 100%;
-  background: var(--green);
+  background: var(--sage);
 }
 
 .page-stage {
@@ -128,7 +127,7 @@ button {
 
 .eyebrow {
   margin: 0 0 4px;
-  color: var(--green);
+  color: var(--sage);
   letter-spacing: 0.16em;
   font-size: 13px;
   font-weight: 700;
@@ -805,6 +804,166 @@ td:first-child {
   .forecast-chart {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     height: 180px;
+  }
+}
+
+.tv-page {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+  min-height: 0;
+  height: 100%;
+}
+
+.tv-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 18px;
+}
+
+.tv-week {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tv-week strong {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+
+.tv-week span {
+  color: var(--beige);
+  font-size: 16px;
+}
+
+.tv-zones {
+  display: grid;
+  grid-template-columns: 0.85fr 1.35fr 0.95fr 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+.tv-zone {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+}
+
+.tv-zone h2 {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #31382f;
+  color: var(--beige);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tv-zone-cards {
+  display: grid;
+  gap: 8px;
+  align-content: stretch;
+  min-height: 0;
+}
+
+.tv-kpi,
+.crew-ops-card,
+.crew-ops-metric {
+  background: var(--bg-metric);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.tv-kpi {
+  padding: 10px 12px;
+  display: grid;
+  align-content: center;
+}
+
+.tv-kpi-top,
+.tv-kpi-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--beige);
+  font-size: 13px;
+}
+
+.tv-kpi-value,
+.crew-ops-value {
+  font-size: clamp(28px, 2.3vw, 42px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin: 8px 0;
+}
+
+.tv-bar {
+  height: 8px;
+  background: #242824;
+}
+
+.crew-page.active,
+.sales-page.active,
+.q1-panel.active {
+  grid-template-rows: 1fr;
+  height: 100%;
+}
+
+.crew-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+.crew-ops-card {
+  padding: 16px;
+  display: grid;
+  grid-template-rows: auto 1fr 1fr 1fr;
+  gap: 10px;
+  min-height: 0;
+}
+
+.crew-ops-card h2 {
+  margin: 0;
+  font-size: 32px;
+}
+
+.crew-ops-card p,
+.crew-ops-jobs {
+  margin: 4px 0 0;
+  color: var(--beige);
+}
+
+.crew-ops-jobs {
+  font-weight: 700;
+}
+
+.crew-ops-metric {
+  padding: 12px;
+}
+
+.sales-amount,
+.invoice-amount {
+  color: var(--sage);
+}
+
+@media (max-width: 1100px) {
+  .tv-zones,
+  .crew-ops-grid {
+    grid-template-columns: 1fr;
   }
 }
 

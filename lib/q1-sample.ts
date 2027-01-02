@@ -4,9 +4,11 @@ export interface ManualMetrics {
   weeklyLeads: number;
   sfSold: number;
   resWon: number;
+  resProposed: number;
   resSent: number;
   resWonCount: number;
   commWon: number;
+  commProposed: number;
   commSent: number;
   commWonCount: number;
   sfLaid: number;
@@ -22,9 +24,11 @@ export const SAMPLE_WEEK: ManualMetrics = {
   weeklyLeads: 16,
   sfSold: 10840,
   resWon: 21450,
+  resProposed: 172400,
   resSent: 9,
   resWonCount: 2,
   commWon: 67200,
+  commProposed: 1410000,
   commSent: 11,
   commWonCount: 1,
   sfLaid: 8350,
@@ -64,9 +68,11 @@ export function sampleWorkbookOverlay(base: WorkbookScorecard): WorkbookScorecar
   put("weeklyLeads", SAMPLE_WEEK.weeklyLeads);
   put("sfSold", SAMPLE_WEEK.sfSold);
   put("resWon", SAMPLE_WEEK.resWon);
+  put("resProposed", SAMPLE_WEEK.resProposed);
   put("resSent", SAMPLE_WEEK.resSent);
   put("resWonCount", SAMPLE_WEEK.resWonCount);
   put("commWon", SAMPLE_WEEK.commWon);
+  put("commProposed", SAMPLE_WEEK.commProposed);
   put("commSent", SAMPLE_WEEK.commSent);
   put("commWonCount", SAMPLE_WEEK.commWonCount);
   put("sfLaid", SAMPLE_WEEK.sfLaid);
