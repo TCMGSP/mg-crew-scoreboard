@@ -7,8 +7,10 @@ import {
 } from "./kpi";
 import { publicSafeJson } from "./privacy";
 import {
+  currentQtdDisplayLabel,
   currentScorecardWeek,
-  formatWeekEndingLabel,
+  currentWeekDisplayLabel,
+  q1HasStarted,
   q1ToDateRange,
   q1Weeks,
 } from "./q1-calendar";
@@ -124,17 +126,18 @@ export async function buildPublicQ1Scorecard(options?: {
 
   const week = currentScorecardWeek(now);
   const qtd = q1ToDateRange(now);
+  const started = q1HasStarted(now);
   const loaded = await loadScorecardWorkbook();
   const grantKey = process.env.JOBTREAD_GRANT_KEY?.trim();
   let liveWeek: LivePeriodMetrics | null = null;
   let liveQtd: LivePeriodMetrics | null = null;
   let liveOk = false;
 
-  if (grantKey && !demo) {
+  if (grantKey && !demo && started) {
     try {
       [liveWeek, liveQtd] = await Promise.all([
         fetchLivePeriod(grantKey, week.start, week.end > qtd.end ? qtd.end : week.end),
-        fetchLivePeriod(grantKey, qtd.start, qtd.end < qtd.start ? qtd.start : qtd.end),
+        fetchLivePeriod(grantKey, qtd.start, qtd.end),
       ]);
       liveOk = true;
     } catch (error) {
@@ -143,28 +146,30 @@ export async function buildPublicQ1Scorecard(options?: {
     }
   }
 
-  const workbook = demo ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
-  const weekIndex = Math.max(0, (week.index || 1) - 1);
-  const wb = (id: string) => (demo ? workbook.weeks[id]?.[weekIndex] ?? null : loaded.workbook.weeks[id]?.[weekIndex] ?? null);
+  const workbook = demo && started ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
+  const weekIndex = Math.max(0, week.index - 1);
+  const wb = (id: string) =>
+    !started ? null : demo ? workbook.weeks[id]?.[weekIndex] ?? null : loaded.workbook.weeks[id]?.[weekIndex] ?? null;
   const qtdSum = (id: string) =>
-    qtdFromWeeks((demo ? workbook.weeks[id] : loaded.workbook.weeks[id]), qtd.weeksElapsed, "sum");
+    qtdFromWeeks(demo && started ? workbook.weeks[id] : loaded.workbook.weeks[id], qtd.weeksElapsed, "sum");
   const thresholds = publicThresholds(workbook);
 
-  const leads = resolveMetric(liveWeek?.weeklyLeads, wb("weeklyLeads"), SAMPLE_WEEK.weeklyLeads, liveOk, demo);
-  const sfSold = resolveMetric(liveWeek?.sfSold, wb("sfSold"), SAMPLE_WEEK.sfSold, liveOk, demo);
-  const resWon = resolveMetric(liveWeek?.resWon, wb("resWon"), SAMPLE_WEEK.resWon, liveOk, demo);
-  const resSent = resolveMetric(liveWeek?.resSent, wb("resSent"), SAMPLE_WEEK.resSent, liveOk, demo);
-  const resWonCount = resolveMetric(liveWeek?.resWonCount, wb("resWonCount"), SAMPLE_WEEK.resWonCount, liveOk, demo);
-  const commWon = resolveMetric(liveWeek?.commWon, wb("commWon"), SAMPLE_WEEK.commWon, liveOk, demo);
-  const commSent = resolveMetric(liveWeek?.commSent, wb("commSent"), SAMPLE_WEEK.commSent, liveOk, demo);
-  const commWonCount = resolveMetric(liveWeek?.commWonCount, wb("commWonCount"), SAMPLE_WEEK.commWonCount, liveOk, demo);
-  const sfLaid = resolveMetric(null, wb("sfLaid"), SAMPLE_WEEK.sfLaid, false, demo);
-  const hoursActual = resolveMetric(liveWeek?.hoursActual, wb("hoursActual"), SAMPLE_WEEK.hoursActual, liveOk, demo);
-  const hoursBudget = resolveMetric(liveWeek?.hoursBudget, wb("hoursBudget"), SAMPLE_WEEK.hoursBudget, liveOk && liveWeek?.hoursBudget != null, demo);
-  const callbacks = resolveMetric(liveWeek?.callbacks, wb("callbacks"), SAMPLE_WEEK.callbacks, liveOk, demo);
-  const production = resolveMetric(liveWeek?.productionBilled, wb("productionBilled"), SAMPLE_WEEK.productionBilled, liveOk, demo);
-  const deposits = resolveMetric(liveWeek?.depositBilled, wb("depositBilled"), SAMPLE_WEEK.depositBilled, liveOk, demo);
-  const collected = resolveMetric(liveWeek?.collected, wb("collected"), SAMPLE_WEEK.collected, liveOk, demo);
+  const demoActive = demo && started;
+  const leads = resolveMetric(liveWeek?.weeklyLeads, wb("weeklyLeads"), SAMPLE_WEEK.weeklyLeads, liveOk, demoActive);
+  const sfSold = resolveMetric(liveWeek?.sfSold, wb("sfSold"), SAMPLE_WEEK.sfSold, liveOk, demoActive);
+  const resWon = resolveMetric(liveWeek?.resWon, wb("resWon"), SAMPLE_WEEK.resWon, liveOk, demoActive);
+  const resSent = resolveMetric(liveWeek?.resSent, wb("resSent"), SAMPLE_WEEK.resSent, liveOk, demoActive);
+  const resWonCount = resolveMetric(liveWeek?.resWonCount, wb("resWonCount"), SAMPLE_WEEK.resWonCount, liveOk, demoActive);
+  const commWon = resolveMetric(liveWeek?.commWon, wb("commWon"), SAMPLE_WEEK.commWon, liveOk, demoActive);
+  const commSent = resolveMetric(liveWeek?.commSent, wb("commSent"), SAMPLE_WEEK.commSent, liveOk, demoActive);
+  const commWonCount = resolveMetric(liveWeek?.commWonCount, wb("commWonCount"), SAMPLE_WEEK.commWonCount, liveOk, demoActive);
+  const sfLaid = resolveMetric(null, wb("sfLaid"), SAMPLE_WEEK.sfLaid, false, demoActive);
+  const hoursActual = resolveMetric(liveWeek?.hoursActual, wb("hoursActual"), SAMPLE_WEEK.hoursActual, liveOk, demoActive);
+  const hoursBudget = resolveMetric(liveWeek?.hoursBudget, wb("hoursBudget"), SAMPLE_WEEK.hoursBudget, liveOk && liveWeek?.hoursBudget != null, demoActive);
+  const callbacks = resolveMetric(liveWeek?.callbacks, wb("callbacks"), SAMPLE_WEEK.callbacks, liveOk, demoActive);
+  const production = resolveMetric(liveWeek?.productionBilled, wb("productionBilled"), SAMPLE_WEEK.productionBilled, liveOk, demoActive);
+  const deposits = resolveMetric(liveWeek?.depositBilled, wb("depositBilled"), SAMPLE_WEEK.depositBilled, liveOk, demoActive);
+  const collected = resolveMetric(liveWeek?.collected, wb("collected"), SAMPLE_WEEK.collected, liveOk, demoActive);
 
   const hoursWeek = hoursPct(hoursActual.value, hoursBudget.value);
   const hoursQtdActual = liveOk ? liveQtd?.hoursActual ?? hoursActual.value : qtdSum("hoursActual") ?? hoursActual.value;
@@ -199,7 +204,7 @@ export async function buildPublicQ1Scorecard(options?: {
     card({ id: "collected", thresholds, weekValue: collected.value, qtdValue: liveOk ? liveQtd?.collected ?? collected.value : qtdSum("collected") ?? collected.value, weeksElapsed: qtd.weeksElapsed, source: collected.source }),
   ];
 
-  if (demo) {
+  if (demoActive) {
     for (const item of cards) item.source = "sample";
   }
 
@@ -228,9 +233,9 @@ export async function buildPublicQ1Scorecard(options?: {
     statusLabel,
     generatedAt: now.toISOString(),
     timezone: "America/New_York",
-    weekLabel: formatWeekEndingLabel(week.start, week.end),
+    weekLabel: currentWeekDisplayLabel(now),
     weekEnding: week.end,
-    qtdLabel: qtd.weeksElapsed === 0 ? "Q1 starts W.E. Jan 1" : `Q1 to date · ${qtd.weeksElapsed} week${qtd.weeksElapsed === 1 ? "" : "s"}`,
+    qtdLabel: currentQtdDisplayLabel(now),
     weeksElapsed: qtd.weeksElapsed,
     salesMix: { commercial: 0.76, residential: 0.24 },
     annualPace: 4_200_000,

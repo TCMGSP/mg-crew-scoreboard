@@ -1,6 +1,6 @@
 import { DEFAULT_THRESHOLDS, type KpiThreshold } from "./kpi";
 import { LEADERSHIP_THRESHOLDS } from "./leadership-kpi";
-import { Q1_2027_WEEK_ENDINGS } from "./q1-calendar";
+import { q1Weeks } from "./q1-calendar";
 import {
   cellDate,
   cellNumber,
@@ -142,15 +142,10 @@ function parseQuarterWeeks(sheet: SheetData | undefined): {
   weeks: Record<string, Array<number | null>>;
   filledWeekCells: number;
 } {
-  const weekEndings: string[] = [...Q1_2027_WEEK_ENDINGS];
+  const weekEndings: string[] = q1Weeks().map((week) => week.end);
   const weeks: Record<string, Array<number | null>> = {};
   let filledWeekCells = 0;
   if (!sheet) return { weekEndings, weeks, filledWeekCells };
-
-  for (let i = 0; i < 13; i += 1) {
-    const date = cellDate(sheet, `${colLetter(8 + i)}4`);
-    if (date) weekEndings[i] = date;
-  }
 
   for (const [rowText, id] of Object.entries(KPI_ROW_IDS)) {
     const row = Number(rowText);
@@ -282,7 +277,7 @@ export function parseScorecardWorkbook(buf: Buffer): WorkbookScorecard {
 export function emptyWorkbook(): WorkbookScorecard {
   return {
     thresholds: [...DEFAULT_THRESHOLDS, ...LEADERSHIP_THRESHOLDS].map((item) => ({ ...item })),
-    weekEndings: [...Q1_2027_WEEK_ENDINGS],
+    weekEndings: q1Weeks().map((week) => week.end),
     weeks: {},
     cashOnHand: null,
     avgDailyExpense: null,
@@ -304,8 +299,8 @@ export function qtdFromWeeks(
   weeksElapsed: number,
   mode: "sum" | "last" | "avg",
 ): number | null {
-  if (!values) return null;
-  const slice = values.slice(0, Math.max(1, weeksElapsed));
+  if (!values || weeksElapsed <= 0) return null;
+  const slice = values.slice(0, weeksElapsed);
   if (mode === "last") return lastFilled(slice);
   if (mode === "avg") {
     const filled = slice.filter((value): value is number => value != null);

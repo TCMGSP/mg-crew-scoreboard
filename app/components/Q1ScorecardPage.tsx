@@ -49,6 +49,7 @@ export function Q1ScorecardPage({ data }: { data: PublicQ1Payload }) {
           <div className="metric-label">Q1 2027 · $4.2M ANNUAL PACE</div>
           <strong>{data.weekLabel}</strong>
           <span>{data.qtdLabel}</span>
+          {data.weeksElapsed === 0 ? <span>Q1 Week 1 is not active yet</span> : null}
         </div>
         <div className="q1-mix">
           <span>Sales mix target</span>

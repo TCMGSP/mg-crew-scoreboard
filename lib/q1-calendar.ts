@@ -1,4 +1,4 @@
-import { addDays, etDateString, weekdayIndexMondayFirst } from "./dates";
+import { addDays, etDateString } from "./dates";
 
 export interface ScorecardWeek {
   index: number;
@@ -7,70 +7,50 @@ export interface ScorecardWeek {
   label: string;
 }
 
-export const Q1_2027_WEEK_ENDINGS = [
-  "2027-01-01",
-  "2027-01-08",
-  "2027-01-15",
-  "2027-01-22",
-  "2027-01-29",
-  "2027-02-05",
-  "2027-02-12",
-  "2027-02-19",
-  "2027-02-26",
-  "2027-03-05",
-  "2027-03-12",
-  "2027-03-19",
-  "2027-03-26",
-] as const;
-
-export function fridayWeekEnding(date = new Date()): string {
-  const today = etDateString(date);
-  const mondayFirst = weekdayIndexMondayFirst(today);
-  // Scorecard weeks run Saturday–Friday. Friday itself is the week-ending date.
-  const daysUntilFriday = (4 - mondayFirst + 7) % 7;
-  return addDays(today, daysUntilFriday);
-}
-
-export function weekRangeForEnding(weekEnding: string): { start: string; end: string } {
-  return { start: addDays(weekEnding, -6), end: weekEnding };
-}
+export const Q1_2027_WEEK1_START = "2027-01-04";
+export const Q1_2027_WEEK_COUNT = 13;
 
 export function q1Weeks(): ScorecardWeek[] {
-  return Q1_2027_WEEK_ENDINGS.map((end, index) => {
-    const range = weekRangeForEnding(end);
+  return Array.from({ length: Q1_2027_WEEK_COUNT }, (_, index) => {
+    const start = addDays(Q1_2027_WEEK1_START, index * 7);
+    const end = addDays(start, 6);
     return {
       index: index + 1,
-      start: range.start,
-      end: range.end,
-      label: `W.E. ${formatShort(end)}`,
+      start,
+      end,
+      label: formatWeekRangeLabel(start, end),
     };
   });
 }
 
-export function currentScorecardWeek(date = new Date()): ScorecardWeek {
-  const ending = fridayWeekEnding(date);
-  const weeks = q1Weeks();
-  const match = weeks.find((week) => week.end === ending);
-  if (match) return match;
-  const range = weekRangeForEnding(ending);
-  return {
-    index: 0,
-    start: range.start,
-    end: range.end,
-    label: `W.E. ${formatShort(ending)}`,
-  };
+export function q1HasStarted(date = new Date()): boolean {
+  return etDateString(date) >= Q1_2027_WEEK1_START;
 }
 
-export function q1ToDateRange(date = new Date()): { start: string; end: string; weeksElapsed: number } {
+export function currentScorecardWeek(date = new Date()): ScorecardWeek {
+  const today = etDateString(date);
+  const weeks = q1Weeks();
+  if (today < weeks[0].start) return weeks[0];
+  const match = weeks.find((week) => today >= week.start && today <= week.end);
+  if (match) return match;
+  return weeks[weeks.length - 1];
+}
+
+export function q1ToDateRange(date = new Date()): {
+  start: string;
+  end: string;
+  weeksElapsed: number;
+  started: boolean;
+} {
   const today = etDateString(date);
   const weeks = q1Weeks();
   const start = weeks[0].start;
   if (today < start) {
-    return { start, end: today, weeksElapsed: 0 };
+    return { start, end: today, weeksElapsed: 0, started: false };
   }
   const elapsed = weeks.filter((week) => week.start <= today).length;
   const end = today > weeks[weeks.length - 1].end ? weeks[weeks.length - 1].end : today;
-  return { start, end, weeksElapsed: Math.max(1, elapsed) };
+  return { start, end, weeksElapsed: Math.max(1, elapsed), started: true };
 }
 
 export function formatShort(isoDate: string): string {
@@ -82,6 +62,30 @@ export function formatShort(isoDate: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-export function formatWeekEndingLabel(start: string, end: string): string {
+export function formatWeekRangeLabel(start: string, end: string): string {
+  const startMonth = start.slice(0, 7);
+  const endMonth = end.slice(0, 7);
+  if (startMonth === endMonth) {
+    return `${formatShort(start)}–${Number(end.slice(8, 10))}`;
+  }
   return `${formatShort(start)} – ${formatShort(end)}`;
+}
+
+export function formatWeekEndingLabel(start: string, end: string): string {
+  return formatWeekRangeLabel(start, end);
+}
+
+export function currentWeekDisplayLabel(date = new Date()): string {
+  const week = currentScorecardWeek(date);
+  const range = formatWeekRangeLabel(week.start, week.end);
+  if (!q1HasStarted(date)) {
+    return `Upcoming · ${range}`;
+  }
+  return range;
+}
+
+export function currentQtdDisplayLabel(date = new Date()): string {
+  const qtd = q1ToDateRange(date);
+  if (!qtd.started) return "Starts Mon Jan 4";
+  return `Q1 to date · ${qtd.weeksElapsed} week${qtd.weeksElapsed === 1 ? "" : "s"}`;
 }

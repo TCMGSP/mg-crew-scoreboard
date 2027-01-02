@@ -132,9 +132,9 @@ export async function buildLeadershipPayload(now = new Date(), demoRequest = fal
   const demo = isDemoMode(demoRequest);
   const publicPayload = await buildPublicQ1Scorecard({ now, demo });
   const loaded = await loadScorecardWorkbook();
-  const workbook = demo ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
-  const grantKey = process.env.JOBTREAD_GRANT_KEY?.trim();
   const qtd = q1ToDateRange(now);
+  const workbook = demo && qtd.started ? sampleWorkbookOverlay(loaded.workbook) : loaded.workbook;
+  const grantKey = process.env.JOBTREAD_GRANT_KEY?.trim();
   const storage = storeStatus();
 
   let ar = workbook.ar;
@@ -162,8 +162,10 @@ export async function buildLeadershipPayload(now = new Date(), demoRequest = fal
   const billedQtd = publicPayload.cards.find((card) => card.id === "productionBilled")?.qtdValue;
   const depositQtd = publicPayload.cards.find((card) => card.id === "depositBilled")?.qtdValue;
   const billed = billedQtd != null || depositQtd != null ? (billedQtd ?? 0) + (depositQtd ?? 0) : null;
-  const days = Math.max(1, Math.round((Date.parse(`${qtd.end}T00:00:00Z`) - Date.parse(`${qtd.start}T00:00:00Z`)) / 86400000) + 1);
-  const avgDailyBilled = billed != null ? billed / days : null;
+  const days = qtd.started
+    ? Math.max(1, Math.round((Date.parse(`${qtd.end}T00:00:00Z`) - Date.parse(`${qtd.start}T00:00:00Z`)) / 86400000) + 1)
+    : 0;
+  const avgDailyBilled = billed != null && days > 0 ? billed / days : null;
   const dso = arTotal != null && avgDailyBilled ? arTotal / avgDailyBilled : null;
   const estimatedGm = workbook.margins.estimatedGm;
   const actualGm = workbook.margins.actualGm;
