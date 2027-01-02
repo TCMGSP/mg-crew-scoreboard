@@ -72,7 +72,7 @@ export interface SalesPayload {
 }
 
 export interface ScoreboardPayload {
-  mode: "live" | "sample";
+  mode: "live" | "sample" | "empty";
   statusLabel: string;
   generatedAt: string;
   timezone: "America/New_York";

@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Modern Grounds — Crew Scoreboard",
   description:
-    "Shop-floor TV dashboard for Modern Grounds LLC. Crew scoreboard and sales invoicing.",
+    "Shop-floor TV dashboard for Modern Grounds LLC. Crew scoreboard, sales invoicing, and Q1 2027 scorecard.",
 };
 
 export default function RootLayout({
