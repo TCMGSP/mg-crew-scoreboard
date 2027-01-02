@@ -24,7 +24,10 @@ function CrewMetric({
 }) {
   return (
     <div className={`crew-ops-metric tone-${tone}`}>
-      <div className="metric-label">{label}</div>
+      <div className="tv-kpi-top">
+        <div className="metric-label">{label}</div>
+        <span className={`stoplight ${tone}`}>{value === "No data yet" ? "no data" : tone}</span>
+      </div>
       <div className={`crew-ops-value ${toneClass(tone)}`}>{value}</div>
       <div className="bar tv-bar" aria-hidden="true">
         <i className={toneClass(tone)} style={{ width: `${gauge}%` }} />
@@ -52,8 +55,16 @@ export function CrewOpsPage({ data }: { data: PublicQ1Payload }) {
           const hoursGauge =
             crew.hoursPct == null || crew.hoursPct <= 0 ? 0 : Math.min(100, (1 / crew.hoursPct) * 100);
           const callbackGauge = crew.callbacks == null ? 0 : crew.callbacks <= 1 ? 100 : Math.max(8, 100 - crew.callbacks * 25);
+          const tones = [crew.sfTone, crew.hoursTone, crew.callbackTone];
+          const crewTone = tones.includes("red")
+            ? "red"
+            : tones.includes("yellow")
+              ? "yellow"
+              : tones.every((tone) => tone === "neutral")
+                ? "neutral"
+                : "green";
           return (
-            <article key={crew.id} className="crew-ops-card">
+            <article key={crew.id} className={`crew-ops-card tone-${crewTone}`}>
               <header>
                 <h2>{crew.name}</h2>
                 <p>{crew.members}</p>

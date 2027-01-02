@@ -37,6 +37,15 @@ export interface CrewOpsScore {
   callbackTone: Stoplight;
 }
 
+export interface PaceWeekPoint {
+  index: number;
+  label: string;
+  productionBilled: number | null;
+  depositBilled: number | null;
+  turfLaid: number | null;
+  productionTone: Stoplight;
+}
+
 export interface PublicQ1Payload {
   mode: DataMode;
   statusLabel: string;
@@ -50,6 +59,22 @@ export interface PublicQ1Payload {
   annualPace: number;
   cards: KpiCard[];
   crews: CrewOpsScore[];
+  pace: {
+    weeks: PaceWeekPoint[];
+    quarterlyTarget: number;
+    weeklyProductionTarget: number;
+    weeklyDepositTarget: number;
+    weeklyTurfTarget: number;
+    cumulativeProduction: number | null;
+    cumulativeTargetToDate: number | null;
+    pacePercent: number | null;
+    paceTone: Stoplight;
+    depositWeek: number | null;
+    depositTone: Stoplight;
+    turfWeek: number | null;
+    turfTone: Stoplight;
+    emptyLabel: string | null;
+  };
   sources: {
     leads: MetricSource;
     sales: MetricSource;

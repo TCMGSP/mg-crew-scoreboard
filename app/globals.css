@@ -24,6 +24,8 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  height: 100%;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -34,11 +36,12 @@ button {
 }
 
 .board {
-  min-height: 100vh;
-  padding: 18px 28px 16px;
+  height: 100vh;
+  overflow: hidden;
+  padding: 14px 28px 10px;
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 14px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
 }
 
 .page-nav {
@@ -92,6 +95,7 @@ button {
 .page-stage {
   position: relative;
   min-height: 0;
+  height: 100%;
 }
 
 .page-panel {
@@ -528,6 +532,7 @@ h1 {
 .dot.green { background: var(--green); }
 .dot.yellow { background: var(--amber); }
 .dot.red { background: var(--red); }
+.dot.neutral { background: var(--sage); }
 
 .q1-grid {
   display: grid;
@@ -809,10 +814,14 @@ td:first-child {
 
 .tv-page {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   gap: 12px;
   min-height: 0;
   height: 100%;
+}
+
+.pace-page {
+  grid-template-rows: auto 1fr;
 }
 
 .tv-banner {
@@ -849,14 +858,19 @@ td:first-child {
   min-height: 0;
 }
 
+.tv-zones-airy {
+  grid-template-columns: 0.9fr 1.45fr 1fr;
+}
+
 .tv-zone {
   background: var(--bg-elev);
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 12px;
+  padding: 10px;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
+  overflow: hidden;
 }
 
 .tv-zone h2 {
@@ -875,6 +889,22 @@ td:first-child {
   gap: 8px;
   align-content: stretch;
   min-height: 0;
+  overflow: hidden;
+}
+
+.tv-zones-airy .tv-zone-cards {
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.tv-zones-airy .tv-kpi {
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 10px 6px 12px;
+}
+
+.tv-zones-airy .tv-kpi-value {
+  font-size: clamp(22px, 1.7vw, 30px);
+  margin: 4px 0;
 }
 
 .tv-kpi,
@@ -886,9 +916,57 @@ td:first-child {
 }
 
 .tv-kpi {
-  padding: 10px 12px;
+  padding: 10px 12px 10px 14px;
   display: grid;
   align-content: center;
+  border-left: 6px solid var(--sage);
+}
+
+.tv-kpi.tone-green,
+.crew-ops-metric.tone-green,
+.crew-ops-card.tone-green,
+.sales-metric.tone-green,
+.invoice-card.tone-green,
+.sales-card.tone-green,
+.pace-gauge.tone-green,
+.pace-strip.tone-green {
+  border-left: 6px solid var(--green);
+  box-shadow: inset 0 0 0 1px rgba(61, 220, 132, 0.18);
+}
+
+.tv-kpi.tone-yellow,
+.crew-ops-metric.tone-yellow,
+.crew-ops-card.tone-yellow,
+.sales-metric.tone-yellow,
+.invoice-card.tone-yellow,
+.sales-card.tone-yellow,
+.pace-gauge.tone-yellow,
+.pace-strip.tone-yellow {
+  border-left: 6px solid var(--amber);
+  box-shadow: inset 0 0 0 1px rgba(240, 180, 41, 0.18);
+}
+
+.tv-kpi.tone-red,
+.crew-ops-metric.tone-red,
+.crew-ops-card.tone-red,
+.sales-metric.tone-red,
+.invoice-card.tone-red,
+.sales-card.tone-red,
+.pace-gauge.tone-red,
+.pace-strip.tone-red {
+  border-left: 6px solid var(--red);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 90, 0.2);
+}
+
+.tv-kpi.tone-neutral,
+.crew-ops-metric.tone-neutral,
+.crew-ops-card.tone-neutral,
+.sales-metric.tone-neutral,
+.invoice-card.tone-neutral,
+.sales-card.tone-neutral,
+.pace-gauge.tone-neutral,
+.pace-strip.tone-neutral {
+  border-left: 6px solid var(--sage);
 }
 
 .tv-kpi-top,
@@ -916,7 +994,8 @@ td:first-child {
 
 .crew-page.active,
 .sales-page.active,
-.q1-panel.active {
+.q1-panel.active,
+.pace-panel-page.active {
   grid-template-rows: 1fr;
   height: 100%;
 }
@@ -958,6 +1037,162 @@ td:first-child {
 .sales-amount,
 .invoice-amount {
   color: var(--sage);
+}
+
+.pace-strip {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+  gap: 16px;
+  align-items: center;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px 16px;
+  min-height: 0;
+}
+
+.pace-strip strong {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  margin: 2px 0;
+}
+
+.pace-strip span {
+  color: var(--beige);
+  font-size: 13px;
+}
+
+.pace-legend {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  color: var(--beige);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pace-legend .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.pace-layout {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  grid-template-rows: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pace-weekly {
+  grid-column: 1 / -1;
+}
+
+.pace-panel,
+.pace-gauge {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 12px;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.pace-panel h2 {
+  margin: 0 0 6px;
+  color: var(--beige);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pace-svg {
+  width: 100%;
+  height: calc(100% - 26px);
+  max-height: 100%;
+  display: block;
+}
+
+.pace-cumulative {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 8px;
+  height: calc(100% - 24px);
+  min-height: 0;
+}
+
+.pace-gauges {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+.pace-gauge {
+  display: grid;
+  align-content: center;
+  justify-items: stretch;
+  text-align: center;
+  gap: 2px;
+}
+
+.pace-gauge .tv-kpi-top,
+.pace-gauge .tv-kpi-meta {
+  width: 100%;
+}
+
+.pace-gauge .metric-label,
+.pace-gauge .stoplight {
+  white-space: nowrap;
+}
+
+.gauge-svg {
+  width: 132px;
+  height: 72px;
+  justify-self: center;
+}
+
+.pace-gauge-value {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.pace-gauge-value.is-empty {
+  font-size: 22px;
+}
+
+.pace-empty {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(40, 43, 42, 0.88);
+  color: var(--beige);
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.crew-ops-metric {
+  border-left: 6px solid var(--sage);
+}
+
+.sales-card,
+.invoice-card,
+.crew-card {
+  background: var(--bg-elev);
+  border-color: var(--line);
 }
 
 @media (max-width: 1100px) {

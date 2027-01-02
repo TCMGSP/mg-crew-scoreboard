@@ -1,7 +1,7 @@
 import {
   gaugePercent,
   paceTarget,
-  stoplightFor,
+  paceTone,
   thresholdById,
   type KpiThreshold,
 } from "./kpi";
@@ -18,7 +18,7 @@ import { CREWS } from "./crews";
 import { fetchLiveCrewOps, fetchLivePeriod, type LiveCrewOps, type LivePeriodMetrics } from "./q1-jobtread";
 import { etDateString } from "./dates";
 import { SAMPLE_WEEK, sampleWorkbookOverlay } from "./q1-sample";
-import type { CrewOpsScore, KpiCard, MetricSource, PublicQ1Payload } from "./q1-types";
+import type { CrewOpsScore, KpiCard, MetricSource, PaceWeekPoint, PublicQ1Payload } from "./q1-types";
 import { isDemoMode } from "./runtime";
 import { loadScorecardWorkbook } from "./scorecard-store";
 import { qtdFromWeeks, type WorkbookScorecard } from "./workbook";
@@ -69,15 +69,12 @@ function card(input: {
     qtdValue: input.qtdValue,
     weekTarget: threshold.weeklyTarget,
     qtdTarget,
-    weekTone: stoplightFor(input.weekValue, threshold),
-    qtdTone: stoplightFor(input.qtdValue, {
-      ...threshold,
-      greenAt: threshold.format === "percent" ? threshold.greenAt : qtdTarget,
-      redAt:
-        threshold.format === "percent" || threshold.redAt == null || threshold.weeklyTarget == null
-          ? threshold.redAt
-          : threshold.redAt * Math.max(1, input.weeksElapsed),
-    }),
+    weekTone: paceTone(input.weekValue, threshold.weeklyTarget ?? threshold.greenAt, threshold.betterIf),
+    qtdTone: paceTone(
+      input.qtdValue,
+      threshold.format === "percent" ? threshold.weeklyTarget : qtdTarget,
+      threshold.betterIf,
+    ),
     weekGauge: gaugePercent(input.weekValue, threshold.weeklyTarget, threshold.betterIf),
     qtdGauge: gaugePercent(
       input.qtdValue,
@@ -248,6 +245,18 @@ export async function buildPublicQ1Scorecard(options?: {
       workbook: demoActive ? workbook : loaded.workbook,
       weekIndex,
     }),
+    pace: buildPace({
+      started,
+      demoActive,
+      liveOk,
+      liveQtd,
+      workbook: demoActive ? workbook : loaded.workbook,
+      weekIndex,
+      weeksElapsed: qtd.weeksElapsed,
+      productionWeek: production.value,
+      depositWeek: deposits.value,
+      turfWeek: sfLaid.value,
+    }),
     sources: {
       leads: leads.source,
       sales: resWon.source,
@@ -261,8 +270,97 @@ export async function buildPublicQ1Scorecard(options?: {
   return payload;
 }
 
-function crewTone(value: number | null, id: string, thresholds: KpiThreshold[]) {
-  return stoplightFor(value, thresholdById(thresholds, id));
+const WEEKLY_PRODUCTION_TARGET = 83_200;
+const WEEKLY_DEPOSIT_TARGET = 18_800;
+const WEEKLY_TURF_TARGET = 8_000;
+const Q1_PRODUCTION_TARGET = 1_050_000;
+
+function seriesValue(
+  workbook: WorkbookScorecard,
+  id: string,
+  index: number,
+  demoActive: boolean,
+  sample: number,
+): number | null {
+  const value = workbook.weeks[id]?.[index];
+  if (value != null && Number.isFinite(value)) return value;
+  if (demoActive && index === 0) return sample;
+  return null;
+}
+
+function buildPace(input: {
+  started: boolean;
+  demoActive: boolean;
+  liveOk: boolean;
+  liveQtd: LivePeriodMetrics | null;
+  workbook: WorkbookScorecard;
+  weekIndex: number;
+  weeksElapsed: number;
+  productionWeek: number | null;
+  depositWeek: number | null;
+  turfWeek: number | null;
+}): PublicQ1Payload["pace"] {
+  const weeks = q1Weeks().map((week, index): PaceWeekPoint => {
+    const inRange = input.started && index <= input.weekIndex;
+    let productionBilled = inRange
+      ? seriesValue(input.workbook, "productionBilled", index, input.demoActive, 86420)
+      : null;
+    let depositBilled = inRange
+      ? seriesValue(input.workbook, "depositBilled", index, input.demoActive, 19650)
+      : null;
+    const turfLaid = inRange
+      ? seriesValue(input.workbook, "sfLaid", index, input.demoActive, 8350)
+      : null;
+    if (inRange && index === input.weekIndex) {
+      if (input.productionWeek != null) productionBilled = input.productionWeek;
+      if (input.depositWeek != null) depositBilled = input.depositWeek;
+    }
+    return {
+      index: week.index,
+      label: `W${week.index}`,
+      productionBilled,
+      depositBilled,
+      turfLaid: index === input.weekIndex && input.turfWeek != null ? input.turfWeek : turfLaid,
+      productionTone: paceTone(productionBilled, WEEKLY_PRODUCTION_TARGET, "higher"),
+    };
+  });
+
+  const billedValues = weeks
+    .map((week) => week.productionBilled)
+    .filter((value): value is number => value != null);
+  const cumulativeFromWeeks = billedValues.length ? billedValues.reduce((sum, value) => sum + value, 0) : null;
+  const cumulativeProduction =
+    input.liveOk && input.liveQtd?.productionBilled != null
+      ? input.liveQtd.productionBilled
+      : cumulativeFromWeeks;
+  const cumulativeTargetToDate =
+    input.weeksElapsed > 0 ? WEEKLY_PRODUCTION_TARGET * input.weeksElapsed : null;
+  const pacePercent =
+    cumulativeProduction == null ? null : cumulativeProduction / Q1_PRODUCTION_TARGET;
+  const hasAny = weeks.some(
+    (week) => week.productionBilled != null || week.depositBilled != null || week.turfLaid != null,
+  );
+
+  return {
+    weeks,
+    quarterlyTarget: Q1_PRODUCTION_TARGET,
+    weeklyProductionTarget: WEEKLY_PRODUCTION_TARGET,
+    weeklyDepositTarget: WEEKLY_DEPOSIT_TARGET,
+    weeklyTurfTarget: WEEKLY_TURF_TARGET,
+    cumulativeProduction,
+    cumulativeTargetToDate,
+    pacePercent,
+    paceTone: paceTone(cumulativeProduction, cumulativeTargetToDate, "higher"),
+    depositWeek: input.depositWeek,
+    depositTone: paceTone(input.depositWeek, WEEKLY_DEPOSIT_TARGET, "higher"),
+    turfWeek: input.turfWeek,
+    turfTone: paceTone(input.turfWeek, WEEKLY_TURF_TARGET, "higher"),
+    emptyLabel: !input.started
+      ? "No data yet — Week 1 starts Mon Jan 4"
+      : hasAny
+        ? null
+        : "No data yet",
+  };
 }
 
 function buildCrewOps(input: {
@@ -298,27 +396,9 @@ function buildCrewOps(input: {
       callbacks,
       jobsScheduled,
       jobsOnTime,
-      sfTone: stoplightFor(sfLaid, {
-        id: "crewSf",
-        section: "Operations",
-        name: "Crew SF Laid",
-        betterIf: "higher",
-        greenAt: 2667,
-        redAt: 2250,
-        format: "sf",
-        weeklyTarget: 2667,
-      }),
-      hoursTone: crewTone(hoursPct, "hoursPct", input.workbook.thresholds),
-      callbackTone: stoplightFor(callbacks, {
-        id: "crewCallbacks",
-        section: "Operations",
-        name: "Crew callbacks",
-        betterIf: "lower",
-        greenAt: 1,
-        redAt: 2,
-        format: "number",
-        weeklyTarget: 1,
-      }),
+      sfTone: paceTone(sfLaid, 2667, "higher"),
+      hoursTone: paceTone(hoursPct, 1, "lower"),
+      callbackTone: paceTone(callbacks, 1, "lower"),
     };
   });
 }

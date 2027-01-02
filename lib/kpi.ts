@@ -36,6 +36,24 @@ export function thresholdById(
   return thresholds.find((item) => item.id === id) ?? DEFAULT_THRESHOLDS.find((item) => item.id === id)!;
 }
 
+export function paceTone(
+  value: number | null,
+  target: number | null,
+  betterIf: BetterIf,
+): Stoplight {
+  if (value == null || !Number.isFinite(value) || target == null || target === 0 || betterIf === "info") {
+    return "neutral";
+  }
+  if (betterIf === "higher") {
+    if (value >= target) return "green";
+    if (value >= target * 0.85) return "yellow";
+    return "red";
+  }
+  if (value <= target) return "green";
+  if (value <= target * 1.15) return "yellow";
+  return "red";
+}
+
 export function stoplightFor(value: number | null, threshold: KpiThreshold): Stoplight {
   if (value == null || !Number.isFinite(value) || threshold.betterIf === "info") return "neutral";
   if (threshold.betterIf === "higher") {

@@ -69,6 +69,28 @@ export function buildSampleSales(now = new Date()): SalesPayload {
   };
 }
 
+export function buildEmptyScoreboard(now = new Date()): ScoreboardPayload {
+  const sample = buildSampleScoreboard(now);
+  const zero = { amount: 0, count: 0 };
+  return {
+    ...sample,
+    mode: "empty",
+    statusLabel: "No data yet",
+    sales: {
+      ...sample.sales,
+      salespeople: sample.sales.salespeople.map((person) => ({
+        ...person,
+        week: zero,
+        ytd: zero,
+      })),
+      invoicedWeek: zero,
+      invoicedYtd: zero,
+      teamWeek: zero,
+      teamYtd: zero,
+    },
+  };
+}
+
 export function buildSampleScoreboard(now = new Date()): ScoreboardPayload {
   const week = currentWeekRange(now);
   const month = monthToDateRange(now);

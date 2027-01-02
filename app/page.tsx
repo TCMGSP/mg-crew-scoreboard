@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CrewOpsPage } from "@/app/components/CrewOpsPage";
+import { PaceChartsPage } from "@/app/components/PaceChartsPage";
 import { Q1ScorecardPage } from "@/app/components/Q1ScorecardPage";
 import { formatClock, formatMoney, formatUpdatedAt } from "@/lib/dates";
+import { paceTone } from "@/lib/kpi";
 import type { PublicQ1Payload } from "@/lib/q1-types";
 import type {
   CrewScore,
@@ -17,7 +19,16 @@ import type {
 const REFRESH_MS = 5 * 60 * 1000;
 const ROTATE_MS = 25 * 1000;
 
-type PageId = 1 | 2 | 3;
+type PageId = 1 | 2 | 3 | 4;
+
+const SALES_WEEK_TARGET = (19385 + 61385) / 3;
+const INVOICE_WEEK_TARGET = 85000;
+
+function toneClass(tone: string): string {
+  if (tone === "yellow") return "tone-amber";
+  if (tone === "neutral") return "tone-muted";
+  return `tone-${tone}`;
+}
 
 function HoursBlock({ metrics }: { metrics: PeriodMetrics }) {
   const budgetWidth =
@@ -141,18 +152,25 @@ function SalesMetric({
   label,
   range,
   bucket,
+  tone,
+  empty,
 }: {
   label: string;
   range: string;
   bucket: SalesBucket;
+  tone: string;
+  empty: boolean;
 }) {
   return (
-    <section className="sales-metric">
-      <div className="metric-label">{label}</div>
+    <section className={`sales-metric tone-${tone}`}>
+      <div className="tv-kpi-top">
+        <div className="metric-label">{label}</div>
+        <span className={`stoplight ${tone}`}>{tone === "neutral" ? "no data" : tone}</span>
+      </div>
       <div className="range">{range}</div>
-      <div className="sales-amount">{formatMoney(bucket.amount)}</div>
+      <div className={`sales-amount ${toneClass(tone)}`}>{empty ? "No data yet" : formatMoney(bucket.amount)}</div>
       <div className="sales-count">
-        {bucket.count} approved deal{bucket.count === 1 ? "" : "s"}
+        {empty ? "Waiting on JobTread" : `${bucket.count} approved deal${bucket.count === 1 ? "" : "s"}`}
       </div>
     </section>
   );
@@ -162,13 +180,23 @@ function SalespersonCard({
   person,
   weekLabel,
   ytdLabel,
+  started,
+  weeksElapsed,
+  empty,
 }: {
   person: SalespersonScore;
   weekLabel: string;
   ytdLabel: string;
+  started: boolean;
+  weeksElapsed: number;
+  empty: boolean;
 }) {
+  const weekTone = !empty && started ? paceTone(person.week.amount, SALES_WEEK_TARGET, "higher") : "neutral";
+  const ytdTone = !empty && started
+    ? paceTone(person.ytd.amount, SALES_WEEK_TARGET * Math.max(1, weeksElapsed), "higher")
+    : "neutral";
   return (
-    <article className="crew-card sales-card">
+    <article className={`crew-card sales-card tone-${weekTone}`}>
       <div className="sales-card-head">
         <h2>{person.name}</h2>
         {person.badge ? <span className="part-time">{person.badge}</span> : null}
@@ -178,11 +206,15 @@ function SalespersonCard({
           label="CURRENT WEEK APPROVED SALES"
           range={weekLabel}
           bucket={person.week}
+          tone={weekTone}
+          empty={empty}
         />
         <SalesMetric
           label="RUNNING YTD APPROVED SALES"
           range={ytdLabel}
           bucket={person.ytd}
+          tone={ytdTone}
+          empty={empty}
         />
       </div>
     </article>
@@ -193,18 +225,25 @@ function InvoiceCard({
   label,
   range,
   bucket,
+  tone,
+  empty,
 }: {
   label: string;
   range: string;
   bucket: SalesBucket;
+  tone: string;
+  empty: boolean;
 }) {
   return (
-    <article className="invoice-card">
-      <div className="metric-label">{label}</div>
+    <article className={`invoice-card tone-${tone}`}>
+      <div className="tv-kpi-top">
+        <div className="metric-label">{label}</div>
+        <span className={`stoplight ${tone}`}>{tone === "neutral" ? "no data" : tone}</span>
+      </div>
       <div className="range">{range}</div>
-      <div className="invoice-amount">{formatMoney(bucket.amount)}</div>
+      <div className={`invoice-amount ${toneClass(tone)}`}>{empty ? "No data yet" : formatMoney(bucket.amount)}</div>
       <div className="sales-count">
-        {bucket.count} invoice{bucket.count === 1 ? "" : "s"}
+        {empty ? "Waiting on JobTread" : `${bucket.count} invoice${bucket.count === 1 ? "" : "s"}`}
       </div>
     </article>
   );
@@ -273,7 +312,7 @@ export default function ScoreboardPage() {
       const elapsed = Date.now() - rotateStartedAt;
       setProgress(Math.min(1, elapsed / ROTATE_MS));
       if (elapsed >= ROTATE_MS) {
-        setPage((current) => (current === 1 ? 2 : current === 2 ? 3 : 1));
+        setPage((current) => (current === 4 ? 1 : ((current + 1) as PageId)));
         setRotateStartedAt(Date.now());
         setProgress(0);
       }
@@ -304,7 +343,9 @@ export default function ScoreboardPage() {
               ? "Modern Grounds · Scorecard"
               : page === 2
                 ? "Modern Grounds · Crew Scoreboard"
-                : "Modern Grounds · Sales & Invoicing"}
+                : page === 3
+                  ? "Modern Grounds · Sales & Invoicing"
+                  : "Modern Grounds · Production & Billing Pace"}
           </h1>
           <div className="page-nav">
             <button
@@ -324,6 +365,12 @@ export default function ScoreboardPage() {
               onClick={() => goToPage(3)}
             >
               3 · Sales & Invoicing
+            </button>
+            <button
+              className={`page-pill ${page === 4 ? "active" : ""}`}
+              onClick={() => goToPage(4)}
+            >
+              4 · Production & Billing Pace
             </button>
             <button
               className="pause-toggle"
@@ -346,7 +393,7 @@ export default function ScoreboardPage() {
           <div className="status-row">
             <span
               className={`pill ${
-                (page === 3 ? data.mode : q1?.mode) === "sample" || (page !== 3 && q1?.mode === "empty")
+                (page === 3 ? data.mode : q1.mode) === "sample" || (page === 3 ? data.mode : q1.mode) === "empty"
                   ? "sample"
                   : "live"
               }`}
@@ -363,7 +410,7 @@ export default function ScoreboardPage() {
         </div>
       </header>
 
-      <div className={`page-stage ${page === 1 ? "show-q1" : page === 2 ? "show-crew" : "show-sales"}`}>
+      <div className="page-stage">
         <section className={`page-panel q1-panel ${page === 1 ? "active" : ""}`}>
           {q1 ? <Q1ScorecardPage data={q1} /> : <div className="loading">Loading scorecard…</div>}
         </section>
@@ -380,6 +427,9 @@ export default function ScoreboardPage() {
                 person={person}
                 weekLabel={data.sales.weekLabel}
                 ytdLabel={data.sales.ytdLabel}
+                started={q1.weeksElapsed > 0}
+                weeksElapsed={q1.weeksElapsed}
+                empty={data.mode === "empty"}
               />
             ))}
           </section>
@@ -388,15 +438,42 @@ export default function ScoreboardPage() {
               label="INVOICED THIS WEEK"
               range={data.sales.weekLabel}
               bucket={data.sales.invoicedWeek}
+              tone={
+                data.mode !== "empty" && q1.weeksElapsed > 0
+                  ? paceTone(data.sales.invoicedWeek.amount, INVOICE_WEEK_TARGET, "higher")
+                  : "neutral"
+              }
+              empty={data.mode === "empty"}
             />
             <InvoiceCard
               label="INVOICED YTD"
               range={data.sales.ytdLabel}
               bucket={data.sales.invoicedYtd}
+              tone={
+                data.mode !== "empty" && q1.weeksElapsed > 0
+                  ? paceTone(
+                      data.sales.invoicedYtd.amount,
+                      INVOICE_WEEK_TARGET * q1.weeksElapsed,
+                      "higher",
+                    )
+                  : "neutral"
+              }
+              empty={data.mode === "empty"}
             />
           </section>
         </section>
+
+        <section className={`page-panel pace-panel-page ${page === 4 ? "active" : ""}`}>
+          {q1 ? <PaceChartsPage data={q1} /> : <div className="loading">Loading pace charts…</div>}
+        </section>
       </div>
+
+      <footer className="pace-legend">
+        <span><i className="dot green" /> Green · On / above target</span>
+        <span><i className="dot yellow" /> Yellow · Within 15% of target</span>
+        <span><i className="dot red" /> Red · Behind target</span>
+        <span><i className="dot neutral" /> Slate · No data yet</span>
+      </footer>
     </main>
   );
 }

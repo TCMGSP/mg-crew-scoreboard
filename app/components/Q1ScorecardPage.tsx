@@ -22,9 +22,7 @@ function KpiTile({ card }: { card: KpiCard }) {
       </div>
       <div className="tv-kpi-meta">
         <span>Target {formatKpi(card.weekTarget, card.format)}</span>
-        <span>
-          Q1 {formatKpi(card.qtdValue, card.format)}
-        </span>
+        <span>Q1 {formatKpi(card.qtdValue, card.format)}</span>
       </div>
     </article>
   );
@@ -35,8 +33,8 @@ export function Q1ScorecardPage({ data }: { data: PublicQ1Payload }) {
     { title: "Marketing", ids: ["weeklyLeads", "marketingLeads"] },
     { title: "Sales", ids: ["sfSold", "resWon", "resProposed", "commWon", "commProposed"] },
     { title: "Operations", ids: ["sfLaid", "hoursPct", "callbacks"] },
-    { title: "Production & Billing Pace", ids: ["productionBilled", "depositBilled", "collected"] },
   ];
+  const production = data.cards.find((card) => card.id === "productionBilled");
 
   return (
     <section className="tv-page">
@@ -55,7 +53,7 @@ export function Q1ScorecardPage({ data }: { data: PublicQ1Payload }) {
           <span>{data.cards.filter((card) => card.weekValue == null).length} no data</span>
         </div>
       </div>
-      <div className="tv-zones">
+      <div className="tv-zones tv-zones-airy">
         {sections.map((section) => (
           <section key={section.title} className={`tv-zone zone-${section.ids.length}`}>
             <h2>{section.title}</h2>
@@ -67,6 +65,37 @@ export function Q1ScorecardPage({ data }: { data: PublicQ1Payload }) {
             </div>
           </section>
         ))}
+      </div>
+      <div className={`pace-strip tone-${data.pace.paceTone}`}>
+        <div>
+          <div className="metric-label">PRODUCTION & BILLING PACE</div>
+          <strong className={toneClass(data.pace.paceTone)}>
+            {data.pace.cumulativeProduction == null
+              ? "No data yet"
+              : formatKpi(data.pace.cumulativeProduction, "money")}
+          </strong>
+          <span>Q1 billed vs $1.05M · full charts on Page 4</span>
+        </div>
+        <div>
+          <div className="metric-label">THIS WEEK BILLED</div>
+          <strong className={toneClass(production?.weekTone ?? "neutral")}>
+            {formatKpi(production?.weekValue ?? null, "money")}
+          </strong>
+          <span>Target $83.2K</span>
+        </div>
+        <div>
+          <div className="metric-label">DEPOSITS</div>
+          <strong className={toneClass(data.pace.depositTone)}>{formatKpi(data.pace.depositWeek, "money")}</strong>
+          <span>Target $18.8K</span>
+        </div>
+        <div>
+          <div className="metric-label">TURF LAID</div>
+          <strong className={toneClass(data.pace.turfTone)}>{formatKpi(data.pace.turfWeek, "sf")}</strong>
+          <span>Target 8,000 SF</span>
+        </div>
+        <span className={`stoplight ${data.pace.paceTone}`}>
+          {data.pace.cumulativeProduction == null ? "no data" : data.pace.paceTone}
+        </span>
       </div>
     </section>
   );
